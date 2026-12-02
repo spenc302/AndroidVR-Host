@@ -4,7 +4,13 @@
 
 The phone uses Android MediaCodec surface-input AVC/H.264. PhoneMediaPipeline drains encoded access units and forwards them to the Wi-Fi media server and, when connected, the ADB USB tunnel. Codec-specific data is cached and replayed to late USB clients.
 
-StereoTestPatternRenderer uses EGL/GLES to draw a moving packed-stereo test chart into the encoder input Surface. Left and right halves use different patterns so eye order and stereo packing can be inspected. This is a synthetic test source, not a game capture source.
+StereoTestPatternRenderer uses EGL/GLES to draw a moving packed-stereo test chart into the encoder input Surface. Left and right halves use different patterns so eye order and stereo packing can be inspected. This is a synthetic source, not a game capture source.
+
+## PC runtime ingress
+
+The phone can also accept encoded H.264 frames from a PC runtime bridge on TCP 47780. The PC client identifies itself as openxr, openvr or oculus_pc, then sends AVRM packets. The phone validates and forwards those packets to the Quest over Wi-Fi media TCP 47778 and/or the ADB USB tunnel.
+
+The pc-host folder contains the generic AVRM sender and runtime capture interface. The SDK-specific PC capture adapters are not implemented yet.
 
 ## Quest decoder and OpenXR presentation
 
@@ -19,9 +25,8 @@ The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Na
 1. Build and install both APKs.
 2. Connect phone and Quest to the same trusted Wi-Fi network.
 3. On the phone choose Wi-Fi and tap Start selected transport. This starts control 47777, media 47778 and tracking 47779.
-4. Tap Start stereo test stream on the phone.
-5. On Quest enter the phone's local IP and tap Connect video preview (2D) for the fallback preview, or Start immersive OpenXR for stereo headset presentation.
-6. The control handshake is optional for the media test; it is a separate TCP channel.
+4. Tap Start stereo test stream for the synthetic source, or Start PC runtime bridge to accept encoded frames on 47780.
+5. On Quest enter the phone's local IP and tap Connect video preview (2D) for fallback or Start immersive OpenXR for stereo presentation.
 
 ## USB bring-up
 
@@ -29,7 +34,7 @@ The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Na
 2. Connect the phone as USB host with the agreed adapter/cable topology.
 3. Enable Quest Developer Mode and USB debugging; approve both permission prompts.
 4. Tap Connect Quest over USB (ADB) on the phone and wait for the tunnel-connected status.
-5. Tap Start stereo test stream on the phone.
+5. Tap Start stereo test stream or start the PC runtime bridge.
 6. On Quest tap Start immersive OpenXR. The client selects the USB tunnel for video and tracking when the tunnel is connected.
 
 The USB tunnel currently carries video and tracking, not the control handshake.
@@ -40,7 +45,7 @@ One H.264 frame contains both eyes side-by-side: total encoded width is twice th
 
 ## Remaining engineering work
 
-- Replace the synthetic test chart with a real PC/game capture source and runtime adapter.
+- Implement the OpenXR, OpenVR and Oculus PC SDK capture adapters in the Windows pc-host component.
 - Add clock synchronization, timestamp conversion, keyframe requests and bounded stale-frame dropping.
 - Measure frame pacing, dropped frames, decode delay and motion-to-photon latency.
 - Add authenticated/encrypted Wi-Fi transport and a USB control channel.
