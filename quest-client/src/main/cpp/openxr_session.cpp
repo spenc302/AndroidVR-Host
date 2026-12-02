@@ -247,11 +247,15 @@ int connectTracking(const std::string& host, int port) {
         if (result < 0 && errno == EINPROGRESS) {
             pollfd descriptor{fd, POLLOUT, 0};
             result = poll(&descriptor, 1, 300);
-            if (result > 0) {
+            if (result > 0 && (descriptor.revents & POLLOUT) != 0) {
                 int socketError = 0;
                 socklen_t errorLength = sizeof(socketError);
-                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &errorLength) != 0 ||
-                    socketError != 0) result = -1;
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &errorLength) == 0 &&
+                    socketError == 0) {
+                    result = 0;
+                } else {
+                    result = -1;
+                }
             } else {
                 result = -1;
             }
