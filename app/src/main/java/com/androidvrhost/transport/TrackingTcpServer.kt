@@ -25,6 +25,7 @@ class TrackingTcpServer(
                 ServerSocket(port).use { listener ->
                     server = listener
                     onStatus("Tracking listener on TCP $port")
+                    var lastSampleStatusNs = 0L
                     while (running) {
                         val accepted = listener.accept()
                         client = accepted
@@ -49,9 +50,13 @@ class TrackingTcpServer(
                                 val headValid = head?.optBoolean("valid", false) == true
                                 val left = hands?.optJSONObject("left")?.optBoolean("active", false) == true
                                 val right = hands?.optJSONObject("right")?.optBoolean("active", false) == true
-                                onStatus("Tracking received · head=" + (if (headValid) "valid" else "invalid") +
-                                    " · hands L=" + (if (left) "active" else "off") +
-                                    " R=" + (if (right) "active" else "off"))
+                                val nowNs = System.nanoTime()
+                                if (nowNs - lastSampleStatusNs >= 1_000_000_000L) {
+                                    lastSampleStatusNs = nowNs
+                                    onStatus("Tracking received · head=" + (if (headValid) "valid" else "invalid") +
+                                        " · hands L=" + (if (left) "active" else "off") +
+                                        " R=" + (if (right) "active" else "off"))
+                                }
                             }
                         } catch (error: Exception) {
                             if (running && error !is SocketException) {
