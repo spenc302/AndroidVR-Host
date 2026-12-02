@@ -93,6 +93,26 @@ class H264SurfaceEncoder(
         }
     }
 
+    companion object {
+        /** Combines AVC SPS/PPS codec-specific data from MediaCodec's output format. */
+        fun extractCodecSpecificData(format: MediaFormat): ByteArray {
+            val parts = listOf("csd-0", "csd-1").mapNotNull { key ->
+                if (!format.containsKey(key)) null
+                else format.getByteBuffer(key)?.duplicate()?.let { buffer ->
+                    ByteArray(buffer.remaining()).also { buffer.get(it) }
+                }
+            }
+            val total = parts.sumOf { it.size }
+            val combined = ByteArray(total)
+            var offset = 0
+            for (part in parts) {
+                part.copyInto(combined, offset)
+                offset += part.size
+            }
+            return combined
+        }
+    }
+
     fun signalEndOfInput() {
         codec?.signalEndOfInputStream()
     }
