@@ -434,10 +434,10 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
         appendVector(out, grip.pose.position);
         out << ",\"orientation\":";
         appendQuaternion(out, grip.pose.orientation);
-        out << ",\"trigger\":" << readFloat(controllers.trigger)
-            << ",\"squeeze\":" << readFloat(controllers.squeeze)
-            << ",\"stick\":[" << (stick.isActive ? stick.currentState.x : 0.0f)
-            << "," << (stick.isActive ? stick.currentState.y : 0.0f) << "]"
+        out << ",\"trigger\":" << finiteOrZero(readFloat(controllers.trigger))
+            << ",\"squeeze\":" << finiteOrZero(readFloat(controllers.squeeze))
+            << ",\"stick\":[" << finiteOrZero(stick.isActive ? stick.currentState.x : 0.0f)
+            << "," << finiteOrZero(stick.isActive ? stick.currentState.y : 0.0f) << "]"
             << ",\"primary\":" << (readBool(controllers.primary) ? "true" : "false")
             << ",\"secondary\":" << (readBool(controllers.secondary) ? "true" : "false")
             << ",\"menu\":" << (readBool(controllers.menu) ? "true" : "false")
