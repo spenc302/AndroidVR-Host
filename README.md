@@ -4,18 +4,23 @@ Android-first experimental PCVR host for Android phones and Meta Quest headsets.
 
 ## Current development snapshot
 
-The repository now contains two Android applications:
-- `app`: AndroidVR Host for the phone.
-- `quest-client`: AndroidVR Client companion for Quest 2.
+The phone remains the USB host; the Quest is the USB peripheral. USB data is bidirectional: Quest-to-phone tracking/input and phone-to-Quest media can share a USB bulk link.
 
-The v0.2 prototype implements a real TCP control-channel handshake over a shared Wi-Fi network. The phone listens on TCP port 47777; the Quest client connects using the phone's local IPv4 address. The host sends heartbeat messages and the Quest replies.
+The phone app now includes USB descriptor inspection and a generic bidirectional bulk-endpoint transport. This is transport groundwork, not yet a verified Quest USB session: the Quest must expose a compatible peripheral interface. The Wi-Fi TCP control handshake remains the only end-to-end connection prototype currently implemented.
 
-USB work is progressing in parallel through device-enumeration diagnostics and transport design. USB is not yet a working network/data tunnel.
+Stereo-video and tracking packet contracts are documented in [protocols/media-tracking-v0.1.md](protocols/media-tracking-v0.1.md). They define the intended H.264 stereo frame metadata, timestamps, tracking samples and channel framing; capture, decode, immersive presentation and OpenXR hand tracking are not implemented yet.
+
+## USB wiring target
+
+- RedMagic USB-C -> adapter's built-in USB-C cable (phone is host).
+- Charger -> adapter USB-C PD-IN.
+- Adapter USB-A 3.0 -> USB-A-to-USB-C data cable -> Quest 2.
+
+Whether the pictured adapter passes enough power to charge the Quest through its USB-A port is unverified. Its PD-IN should not be assumed to power the Quest.
 
 ## Build requirements
 
 Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md).
-
 
 - JDK 17
 - Android SDK Platform 35
@@ -23,20 +28,8 @@ Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md)
 - Gradle 8.11.1
 - Android Studio or a compatible Android IDE
 
-## Test the control channel
-
-1. Build and install `app` on the RedMagic phone.
-2. Build and sideload `quest-client` onto Quest 2.
-3. Put both devices on the same trusted Wi-Fi network.
-4. Open AndroidVR Host and start the Wi-Fi listener.
-5. Read the phone's local IPv4 address shown in the dashboard.
-6. Open AndroidVR Client on Quest and enter that address.
-7. Connect. Both sides should report an active control channel.
-
-Keep both applications open during this foreground-session prototype.
-
 ## Current limitations
 
-This is not yet PCVR streaming. Stereo video, head/controller tracking, haptics, remote OpenXR, OpenVR/Oculus runtime adapters, Wine/Box64 and game compatibility remain future milestones. The Quest client is currently a regular Android companion APK, not an immersive OpenXR application.
+This is not yet PCVR streaming. The Quest client is still a regular Android companion APK, not an immersive OpenXR application. A native Quest OpenXR client is required for low-latency stereo presentation and hand-joint tracking.
 
-The development TCP handshake does not yet authenticate peers or encrypt traffic. Use only a trusted private network and never expose port 47777 to the public internet.
+The development TCP handshake is unauthenticated and unencrypted. Use only a trusted private network and never expose port 47777 to the public internet.
