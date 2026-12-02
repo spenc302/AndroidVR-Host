@@ -14,6 +14,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Quest OpenXR session lifecycle and stereo swapchains
 - [x] H.264 decode-to-SurfaceTexture path
 - [x] Packed side-by-side stereo presentation
+- [x] Mono phone-screen presentation to both eyes with aspect-ratio correction
 - [x] Head/controller tracking and optional hand-joint sampling
 - [ ] Verify stereo separation, frame pacing and tracking on Quest 2
 - [ ] Add synchronized clocks and coordinate calibration
@@ -24,6 +25,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Phone-host ADB USB tunnel source (phone host, Quest downstream device)
 - [x] Full-duplex video and tracking tunnel framing
 - [x] Android MediaCodec synthetic test stream
+- [x] User-consented MediaProjection phone-screen mirror source
 - [ ] Verify USB topology, data flow and downstream power
 - [ ] Verify Wi-Fi/USB reconnect and simultaneous readiness
 - [ ] Add authenticated pairing and encrypted transport
@@ -31,6 +33,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 
 ## v0.4 — Phone application execution and session service
 - [x] Add native installed-Android-app discovery, search and launch drawer
+- [x] Detect apps advertising the Khronos immersive-HMD category
 - [x] Add app-private Binder/AIDL service for lifecycle state, validated Quest tracking and haptic dispatch
 - [ ] Define the OpenXR runtime entry point and Android runtime discovery/broker integration
 - [ ] Add optional Wine/Winlator integration only for selected Windows applications
