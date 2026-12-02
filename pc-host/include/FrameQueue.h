@@ -7,6 +7,7 @@
 #include <deque>
 #include <mutex>
 #include <vector>
+#include <utility>
 
 namespace androidvr {
 
