@@ -1,4 +1,4 @@
-# Media and tracking protocol — v0.2 implementation contract
+# Media and tracking protocol — v0.3 implementation contract
 
 This document describes the current source-level wire formats. It does not imply hardware validation.
 
@@ -6,13 +6,13 @@ This document describes the current source-level wire formats. It does not imply
 
 1. Control: session negotiation, capabilities, clock sync and errors.
 2. Media: low-latency encoded stereo video, phone/PC -> Quest.
-3. Tracking: head/hand/controller state, Quest -> phone.
+3. Tracking: head/hand/controller state, Quest -> phone/PC.
 
 Wi-Fi uses separate TCP sockets:
 - Control: 47777 (newline-delimited JSON)
 - Video: 47778 (AVRM binary packets)
 - Tracking: 47779 (newline-delimited UTF-8 JSON)
-- PC runtime frame ingress: 47780 (JSON handshake followed by AVRM binary packets)
+- PC runtime frame ingress: 47780 (JSON handshake followed by AVRM binary packets; reverse tracking uses AVTR packets)
 
 USB uses a single full-duplex ADB-forwarded TCP tunnel on Quest port 47877. It carries video and tracking; the control handshake remains Wi-Fi-only for now.
 
@@ -27,7 +27,9 @@ A PC runtime bridge connects to phone TCP 47780 and sends one UTF-8 JSON line:
 
 The phone replies with pc_runtime_ready, protocol_major 1 and the accepted backend. The connection then carries complete AVRM video packets. The phone forwards received frames to the Quest over Wi-Fi media or the ADB USB tunnel.
 
-The PC-side AvrmClient transport is implemented in pc-host. SDK-specific OpenXR/OpenVR/Oculus PC capture adapters are not implemented; each must obtain the game's stereo compositor output, encode H.264 and supply complete access units.
+The same TCP connection carries reverse tracking messages from phone to PC using AVTR framing. This is full-duplex: PC sends encoded video; phone sends Quest tracking JSON back to the PC bridge.
+
+The PC-side AvrmClient transport is implemented in pc-host. SDK-specific OpenXR/OpenVR/Oculus PC capture adapters are not implemented; each must obtain the game's stereo compositor output, encode H.264 and supply complete access units. The PC client exposes a tracking callback for incoming Quest samples.
 
 ## AVRM video packet
 
@@ -49,7 +51,15 @@ The 28-byte video metadata follows:
 - reserved (2 bytes)
 - complete H.264 access unit
 
-The phone's built-in source encodes one packed side-by-side frame. The Quest OpenXR renderer samples the left half into the left eye and the right half into the right eye.
+## AVTR tracking packet
+
+Big-endian fixed 12-byte envelope:
+- 4 bytes magic: AVTR
+- 1 byte version (1)
+- 1 byte channel (3=tracking)
+- 2 bytes reserved
+- 4 bytes payload length (maximum 32 KiB)
+- UTF-8 tracking JSON
 
 ## AVUT USB tunnel packet
 
