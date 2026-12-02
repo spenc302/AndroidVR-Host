@@ -7,11 +7,11 @@ The Quest companion now includes the Khronos Android OpenXR loader and a small J
 - Android Gradle Prefab is enabled for the OpenXR AAR.
 - CMake links the native diagnostic library against `OpenXR::openxr_loader`.
 - The Kotlin bridge passes the Android VM and application context to `xrInitializeLoaderKHR`.
-- The probe enumerates runtime extensions and reports whether `XR_EXT_hand_tracking` and `XR_KHR_android_create_instance` are listed.
+- The probe enumerates runtime extensions, initializes the Android loader, creates an OpenXR instance, queries the HMD system and available view configurations, then destroys the instance. It also enables `XR_EXT_hand_tracking` at instance creation when the runtime advertises it.
 
 ## Current limitations
 
-This is not yet an immersive OpenXR application. It does not create an OpenXR instance or session, configure stereo swapchains, render frames, decode video, or sample head/controller/hand tracking. The existing companion screen remains a regular Android activity.
+This is still not a functioning immersive renderer. The diagnostic creates an OpenXR instance and discovers the HMD system, but does not create a session, configure stereo swapchains, render frames, decode video, or sample head/controller/hand tracking. The existing companion screen remains a regular Android activity.
 
 ## Build and verify
 
