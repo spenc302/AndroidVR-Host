@@ -31,7 +31,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 
 ## v0.4 — Phone application execution and session service
 - [x] Add native installed-Android-app discovery, search and launch drawer
-- [x] Add app-private Binder/AIDL service for lifecycle state and latest Quest tracking sample
+- [x] Add app-private Binder/AIDL service for lifecycle state, validated Quest tracking and haptic dispatch
 - [ ] Define the OpenXR runtime entry point and Android runtime discovery/broker integration
 - [ ] Add optional Wine/Winlator integration only for selected Windows applications
 - [ ] Implement full common XR session, clock model, view configuration and coordinate spaces
@@ -42,7 +42,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Define common adapter contract for OpenXR, OpenVR and Oculus PC API
 - [ ] Implement OpenXR runtime discovery/loading and a minimal supported feature set
 - [ ] Expose virtual HMD views and Quest-derived 6DoF poses
-- [ ] Implement shared controller/action/haptic mapping
+- [ ] Implement shared controller/action-state mapping (Quest haptic output path is implemented)
 - [ ] Receive real eye swapchain images and route them to Android MediaCodec
 - [ ] Run one selected OpenXR application on the phone and present it on Quest
 - [ ] Map the first required OpenVR device, pose, input and compositor APIs
