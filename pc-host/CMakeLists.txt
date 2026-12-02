@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(androidvr_pc_transport LANGUAGES CXX)
 
+option(ANDROIDVR_ENABLE_MEDIA_FOUNDATION "Build the Windows Media Foundation encoder" ON)
 option(ANDROIDVR_ENABLE_OPENVR "Build the optional SteamVR mirror capture module" OFF)
 set(ANDROIDVR_OPENVR_SDK_ROOT "" CACHE PATH "Root of the Valve OpenVR SDK")
 option(ANDROIDVR_ENABLE_OCULUS_PC "Build the optional Oculus PC mirror capture module" OFF)
@@ -20,7 +21,7 @@ endif()
 add_executable(androidvr_pc_bridge src/main.cpp)
 target_link_libraries(androidvr_pc_bridge PRIVATE androidvr_avrm)
 
-if(WIN32)
+if(WIN32 AND ANDROIDVR_ENABLE_MEDIA_FOUNDATION)
     add_library(androidvr_media_foundation STATIC
         src/MediaFoundationH264Encoder.cpp
     )
@@ -32,8 +33,8 @@ if(WIN32)
 endif()
 
 if(ANDROIDVR_ENABLE_OPENVR)
-    if(NOT WIN32)
-        message(FATAL_ERROR "The OpenVR D3D11 capture adapter is Windows-only.")
+    if(NOT WIN32 OR NOT ANDROIDVR_ENABLE_MEDIA_FOUNDATION)
+        message(FATAL_ERROR "The OpenVR D3D11 capture adapter requires native Windows and Media Foundation.")
     endif()
     find_path(ANDROIDVR_OPENVR_INCLUDE_DIR openvr.h
         HINTS
