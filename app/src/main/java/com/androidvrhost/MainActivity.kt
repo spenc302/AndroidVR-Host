@@ -434,6 +434,10 @@ class MainActivity : Activity() {
     private fun stopPcRuntimeBridge() {
         pcFrameIngressServer?.stop()
         pcFrameIngressServer = null
+        if (wifiServer == null) {
+            trackingServer?.stop()
+            trackingServer = null
+        }
     }
 
     private fun startStereoTestStream() {
@@ -449,7 +453,14 @@ class MainActivity : Activity() {
         }
         if (mediaServer == null) {
             mediaServer = MediaTcpServer { message ->
-                runOnUiThread { lastMessage = message; refresh() }
+                runOnUiThread {
+                    if (message.startsWith("Media receiver connected")) {
+                        mediaPipeline?.requestKeyFrame()
+                        pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                    }
+                    lastMessage = message
+                    refresh()
+                }
             }.also { it.start() }
         }
         try {
