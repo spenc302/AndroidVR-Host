@@ -2,21 +2,32 @@
 
 ## Codec adapters and transport wiring
 
-The phone module contains `H264SurfaceEncoder`. It configures Android MediaCodec for surface-input AVC/H.264 and exposes the encoder input Surface for a future GLES/Vulkan compositor. Encoded access units are delivered with presentation timestamps and MediaCodec flags. `extractCodecSpecificData` combines the encoder format's AVC CSD buffers.
+The phone module contains `H264SurfaceEncoder`. It configures Android MediaCodec for surface-input AVC/H.264 and exposes the encoder input Surface. Encoded access units carry presentation timestamps and MediaCodec flags. `extractCodecSpecificData` combines the encoder format's AVC CSD buffers.
 
-`PhoneMediaPipeline` now starts the encoder, drains output on a dedicated worker, sends codec configuration through `MediaTcpServer.sendCodecConfig`, and forwards encoded access units to `MediaTcpServer.sendFrame`. The returned Surface is where the future phone-side stereo renderer must draw. The pipeline is source-level integration only; no renderer currently feeds that Surface.
+`PhoneMediaPipeline` starts the encoder, drains output on a dedicated worker, caches/sends codec configuration, and forwards encoded access units to `MediaTcpServer`. `StereoTestPatternRenderer` creates a recordable EGL/GLES window surface for the encoder and draws a moving packed-stereo chart with visibly different left and right halves. This is a diagnostic source, not a game renderer.
 
-The Quest module contains `H264SurfaceDecoder`. It accepts complete H.264 access units and renders decoded output to a caller-provided Android Surface. It does not create that Surface, OpenXR swapchains, or the stereo compositor, and the media client/decoder are not yet connected to the Quest Activity.
+The Quest module contains `MediaTcpClient` and `H264SurfaceDecoder`. The Quest Activity can connect to TCP 47778, configure the decoder from the received codec configuration, and render decoded packed-stereo frames to an Android SurfaceView. The preview displays the two eye images side-by-side in a 2D app surface. It is not yet an OpenXR stereo presentation path.
+
+## Wi-Fi test-video procedure
+
+1. Build and install both APKs.
+2. Connect the phone and Quest to the same trusted Wi-Fi network.
+3. On the phone, start the Wi-Fi transport. This starts the control and media listeners.
+4. Tap **Start stereo test stream** on the phone.
+5. On Quest, enter the phone's local IP and tap **Connect video receiver**.
+6. The Quest preview should show a moving side-by-side chart with different left/right colors.
+
+This procedure has not yet been run on physical devices. If it fails, capture the phone status text, Quest status text and Gradle build output.
 
 ## Initial packed-stereo convention
 
-For the first video bring-up, use one side-by-side packed frame: total encoded width is twice the per-eye width, left eye occupies the left half, and right eye occupies the right half. The OpenXR compositor must crop/sample the corresponding half for each eye. This is a bring-up convention, not a claim that the renderer is implemented.
+One H.264 frame contains both eyes side-by-side: total encoded width is twice the per-eye width, left eye occupies the left half, and right eye occupies the right half. The current preview shows both halves together. A future OpenXR compositor must crop/sample the corresponding half for each eye.
 
 ## Required next integration
 
-1. Create a phone-side stereo test renderer that draws two distinct eye patterns into the encoder Surface.
-2. Connect the Quest media client to the phone media listener and pass codec configuration/access units into the decoder.
-3. Replace the temporary decoder output Surface with a Surface/texture path owned by the OpenXR renderer.
+1. Verify the test-video path on hardware and measure encoder/transport/decoder timing.
+2. Replace the test chart with a real PC/game frame source and a stereo compositor.
+3. Replace the temporary SurfaceView with a Surface/texture path owned by the OpenXR renderer.
 4. Submit the decoded left/right images through OpenXR stereo swapchains.
 5. Measure frame pacing, decode delay, dropped frames and end-to-end latency.
 
