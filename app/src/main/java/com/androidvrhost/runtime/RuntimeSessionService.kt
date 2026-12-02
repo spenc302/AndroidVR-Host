@@ -3,6 +3,7 @@ package com.androidvrhost.runtime
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.os.RemoteCallbackList
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +16,8 @@ import java.util.UUID
  */
 class RuntimeSessionService : Service() {
     private val lock = Any()
+    private val callbackLock = Any()
+    private val callbacks = RemoteCallbackList<IRuntimeSessionCallback>()
     private val sessionId = UUID.randomUUID().toString()
     private var applicationState = "idle"
     private var latestTrackingJson: String? = null
@@ -44,7 +47,7 @@ class RuntimeSessionService : Service() {
                     .put("latest_tracking_sample", true)
                     .put("view_configuration", false)
                     .put("action_state_mapping", false)
-                    .put("haptics", false)
+                    .put("haptics", true)
                     .put("eye_frame_submission", false))
                 .toString()
         }
@@ -65,9 +68,43 @@ class RuntimeSessionService : Service() {
             require(state in APPLICATION_STATES) { "Unsupported application state: $state" }
             synchronized(lock) { applicationState = state }
         }
+
+        override fun registerCallback(callback: IRuntimeSessionCallback) {
+            callbacks.register(callback)
+        }
+
+        override fun unregisterCallback(callback: IRuntimeSessionCallback) {
+            callbacks.unregister(callback)
+        }
+
+        override fun requestHaptic(hand: String, amplitude: Float, durationNs: Long, frequencyHz: Float) {
+            require(hand == "left" || hand == "right") { "Hand must be left or right" }
+            require(amplitude.isFinite() && amplitude in 0f..1f) { "Invalid haptic amplitude" }
+            require(durationNs in 1L..2_000_000_000L) { "Haptic duration must be between 1 ns and 2 s" }
+            require(frequencyHz.isFinite() && (frequencyHz == 0f || frequencyHz in 1f..320f)) {
+                "Haptic frequency must be zero (runtime default) or 1-320 Hz"
+            }
+            synchronized(callbackLock) {
+                val count = callbacks.beginBroadcast()
+                try {
+                    for (index in 0 until count) {
+                        callbacks.getBroadcastItem(index).onHapticRequest(
+                            hand, amplitude, durationNs, frequencyHz
+                        )
+                    }
+                } finally {
+                    callbacks.finishBroadcast()
+                }
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onDestroy() {
+        callbacks.kill()
+        super.onDestroy()
+    }
 
     companion object {
         private val APPLICATION_STATES = setOf("idle", "starting", "running", "stopping", "error")
