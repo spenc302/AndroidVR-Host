@@ -43,7 +43,7 @@ class QuestClientActivity : Activity() {
     @Volatile private var usbTunnelConnected = false
     private var usbTunnelServer: UsbTunnelServer? = null
     private val xrFrameAvailable = AtomicBoolean(false)
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newCachedThreadPool()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -340,8 +340,10 @@ class QuestClientActivity : Activity() {
             } catch (error: Exception) {
                 if (mediaRunning) setStatus("Immersive media receiver: ${error.message ?: "disconnected"}")
             } finally {
-                decoder?.stop()
-                xrDecoder = null
+                synchronized(this@QuestClientActivity) {
+                    decoder?.stop()
+                    if (xrDecoder === decoder) xrDecoder = null
+                }
                 mediaRunning = false
                 if (mediaClient === client) mediaClient = null
             }
