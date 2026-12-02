@@ -1,36 +1,34 @@
 # Common XR session contract
 
-OpenXR, OpenVR and Oculus PC API adapters share one phone-side XR session service. The Quest companion remains the physical headset client and provides tracking/input while presenting the phone's encoded stereo output.
+OpenXR, OpenVR and Oculus PC API adapters are intended to share one phone-side XR session service. The Quest companion remains the physical headset client and provides tracking/input while presenting the phone's encoded stereo output.
 
-## Implemented phone-local IPC slice
+## Android-native service boundary
 
-The Android host exposes a newline-delimited JSON control endpoint on **127.0.0.1:47780 only**. It is loopback-bound and is not exposed to the LAN or Quest transport.
+The Android host now exposes an app-private Binder/AIDL service:
 
-The first message is:
+- AIDL interface: `com.androidvrhost.runtime.IRuntimeSession`
+- Service: `com.androidvrhost.runtime.RuntimeSessionService`
+- Access: bound explicitly by components in the AndroidVR Host application; the manifest keeps the service non-exported.
+- Protocol version: 1.1.
 
-```json
-{"type":"hello","protocol_major":1,"api":"openxr","token":"<64-character pairing token>"}
-```
+The current interface supports:
+- `getProtocolInfo()` — service identity, protocol version and Binder transport.
+- `getStatusJson()` — session ID, application lifecycle state, tracking freshness and implemented-capability flags.
+- `getLatestTrackingJson()` — most recently received Quest tracking sample.
+- `updateTrackingSample(json)` — update the sample from either Wi-Fi or USB tracking input.
+- `setApplicationState(state)` — set `idle`, `starting`, `running`, `stopping` or `error`.
 
-Supported `api` values: `openxr`, `openvr`, `oculus`.
+The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have been removed. Binder is the Android-native control boundary; this first slice is app-private and is not yet a public cross-package API for a separately installed compatibility environment.
 
-The host replies with `hello_ack`, a session ID and explicit capability flags. Every subsequent request is one JSON object per line and receives one JSON response per line. Optional `request_id` values are echoed.
+## Explicitly not implemented
 
-Implemented requests:
-- `ping` -> `pong` with the phone monotonic clock.
-- `get_status` -> session ID, application state and tracking freshness.
-- `get_tracking` -> latest valid Quest tracking sample or null.
-- `set_application_state` -> set one of `idle`, `starting`, `running`, `stopping`, `error`.
-- `close` -> acknowledge and close the client session.
-
-The pairing token is generated once and stored in Android app-private preferences. The host UI displays it so a future Winlator integration can pass it to the adapter. Do not send it over Wi-Fi or expose it in logs.
-
-Not implemented yet and explicitly reported as unsupported:
-- Quest view/FOV configuration queries.
+- Android OpenXR runtime registration/discovery and a native runtime library.
+- OpenXR system/view/FOV queries and predicted display timing.
+- Application-facing pose prediction, coordinate transforms and clock-domain conversion.
+- Controller action-state mapping, haptics and recenter.
 - Eye-image resource handles, synchronization and frame submission.
-- Controller action state mapping beyond the raw tracking sample.
-- Haptic and recenter commands.
-- Multi-client sessions and adapter lifecycle arbitration.
+- GPU sharing, compositor and real-application frame capture.
+- Multi-client arbitration and durable background-session policy.
 
 ## Session lifecycle model
 
@@ -43,24 +41,20 @@ The eventual API adapters map their API-specific calls onto shared service opera
 - submit eye images with explicit ownership and synchronization;
 - apply haptics and recenter.
 
+OpenXR is the first end-to-end vertical slice. OpenVR and Oculus PC API targets remain separate adapters over the same session semantics; the shared service does not imply that all three APIs are already supported.
+
 ## Tracking and input
 
-The service stores timestamped Quest tracking samples. The sample contains head pose and validity, optional left/right hand joints, and controller data when supplied by the Quest client.
+Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints and tracking validity.
 
-Coordinate conversion, clock-domain conversion, prediction and stale-sample policy still need implementation before using these samples as a precision application-facing tracking source.
+The service currently stores the latest JSON sample and its receipt time. Coordinate conversion, clock-domain conversion, prediction, stale-sample policy and typed action mapping are still required before these samples are a precision application-facing tracking source.
 
 ## Eye-image submission
 
-The API-specific bridge must provide the game-submitted left/right eye images with:
+The API-specific bridge must provide game-submitted left/right eye images with:
 - graphics API and resource type;
 - dimensions, format, array layer and sub-rectangle;
 - image ownership/lifetime and synchronization primitive;
 - predicted display timestamp and frame ID.
 
 The host capture path must not assume every game submits one packed side-by-side texture. It should normalize two eye images into the Android encoder's selected format, using GPU sharing where possible and a controlled copy/readback fallback otherwise.
-
-## API mapping rule
-
-- OpenXR, OpenVR and Oculus API adapters all use this contract.
-- API-specific differences remain in each adapter; do not force incompatible API semantics into one lowest-common-denominator call.
-- OpenXR is the first end-to-end vertical slice, not the only planned API.

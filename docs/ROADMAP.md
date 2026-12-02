@@ -30,11 +30,12 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Add bitrate adaptation, telemetry and robust frame pacing
 
 ## v0.4 — Phone application execution and session service
-- [ ] Define supported application launch/lifecycle API
-- [ ] Integrate with the existing phone-side Wine/Winlator environment without duplicating it
-- [ ] Define local IPC between Android host and compatibility processes
-- [ ] Implement common XR session service, clock model and coordinate spaces
-- [ ] Implement tracking/action/haptic routing
+- [x] Add native installed-Android-app discovery, search and launch drawer
+- [x] Add app-private Binder/AIDL service for lifecycle state and latest Quest tracking sample
+- [ ] Define the OpenXR runtime entry point and Android runtime discovery/broker integration
+- [ ] Add optional Wine/Winlator integration only for selected Windows applications
+- [ ] Implement full common XR session, clock model, view configuration and coordinate spaces
+- [ ] Implement application-facing tracking/action/haptic routing
 - [ ] Establish a first real-application graphics capture path
 
 ## v0.5 — Shared VR API adapters

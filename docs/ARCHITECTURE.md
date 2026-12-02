@@ -8,9 +8,9 @@ Run supported VR applications on the Android phone and use Quest 2 as the headse
 
 ### Android phone — application and XR host
 
-- Runs Android-native host services and supported application execution environments.
-- Integrates with the existing Wine/Winlator environment for selected Windows applications; it does not duplicate that project.
-- Hosts the shared AndroidVR XR session service.
+- Runs Android-native host services and launches installed Android applications through the built-in app library.
+- Native Android app launching does not require Winlator. A separate optional Wine/Winlator integration may be considered for selected Windows applications; it is not the default execution path.
+- Hosts an app-private Binder/AIDL XR session service. The current slice handles application lifecycle state and latest Quest tracking data; it is not yet a complete OpenXR runtime or compositor.
 - Runs OpenXR, OpenVR and Oculus PC API compatibility adapters for supported applications.
 - Receives Quest tracking and input, provides application-facing poses/actions, captures eye images and encodes them using Android-native media APIs.
 
@@ -35,7 +35,7 @@ Build one session service with API-specific adapters:
 2. OpenVR compatibility adapter.
 3. Oculus PC API compatibility adapter.
 
-All adapters share session lifecycle, views, predicted timing, tracking, input, haptics, frame submission and transport. They must run in the phone's application environment and communicate with the Android host through a local-only IPC boundary. They must not require a remote PC, SteamVR installation or Oculus PC runtime.
+All adapters share session lifecycle, views, predicted timing, tracking, input, haptics, frame submission and transport. The Android host now exposes a private Binder/AIDL control boundary within its application. GPU resource sharing and the native OpenXR runtime entry point remain separate implementation tasks. Adapters must not require a remote PC, SteamVR installation or Oculus PC runtime.
 
 ## Rendering and media
 

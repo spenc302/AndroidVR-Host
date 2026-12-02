@@ -41,16 +41,16 @@ These components are source-level foundations and have not been end-to-end verif
 
 ### 1. Application execution integration
 
-- Define a supported launch interface for Android-native applications and the existing phone-side Wine/Winlator environment.
-- Define game/application lifecycle, environment selection and per-application configuration.
-- Keep Winlator itself as a separate integration dependency; do not duplicate its Wine/Box64 implementation in this repository.
+- Implemented foundation: discover, search and launch installed Android apps from the host's native app library.
+- Still required: per-application XR capability detection, supported launch modes and lifecycle/configuration handoff.
+- Native Android apps are the primary path and do not require Winlator. Treat Wine/Winlator as an optional separate integration for selected Windows applications; do not duplicate its Wine/Box64 implementation here.
 
 ### 2. Shared XR session service
 
 - Own session lifecycle, headset identity, view configuration, refresh rate and predicted display time.
 - Maintain timestamped Quest head/controller/hand samples and validity.
-- Expose the implemented authenticated loopback JSON-line endpoint on 127.0.0.1:47780 to compatibility adapters running in another process. The current endpoint serves session status and the latest Quest tracking sample.
-- Route haptics, recenter and session commands to Quest.
+- Implemented first slice: app-private Binder/AIDL service for application lifecycle state and the latest Quest tracking sample. It is bound by the host app and does not expose a loopback TCP port or pairing token.
+- Still required: full adapter-facing session methods, service lifetime policy for background sessions, haptics, recenter and session commands to Quest.
 - Still required: coordinate transforms, clock conversion, application-facing pose prediction, disconnect handling, stale-sample policy, view configuration, action-state mapping and haptics.
 
 ### 3. API adapters
@@ -72,7 +72,7 @@ These adapters execute on the phone in the relevant application environment. The
 ## Technical decision gates
 
 - Confirm how the target Winlator/Wine build loads Windows-ABI runtime libraries and exposes Vulkan/graphics resources.
-- Choose the local IPC mechanism based on actual Android process and Wine integration constraints.
+- Extend Binder/AIDL for same-app native adapters. If a separately packaged compatibility environment is later required, design a narrowly permissioned bridge for that boundary rather than exposing an unauthenticated local socket.
 - Evaluate whether an existing Android OpenXR runtime/service can be adapted or whether a purpose-built bridge is necessary.
 - Select a narrow first application/API feature set before claiming broad compatibility.
 

@@ -19,7 +19,7 @@ Scaffold and design all adapters together. OpenXR is the first complete vertical
 
 ## Host boundary
 
-The Android app owns transport, Quest session coordination, native media encoding and phone-side XR session state. API bridges loaded by Wine communicate with the host through a local-only IPC contract. The first IPC slice is an authenticated newline-delimited JSON service bound only to 127.0.0.1:47780. It currently supports adapter handshake, status and latest-tracking queries. Graphics-resource sharing and frame submission are still design and implementation tasks.
+The Android app owns transport, Quest session coordination, native media encoding and phone-side XR session state. The first control-plane slice is an app-private Binder/AIDL service for application lifecycle state and latest Quest tracking samples. The old loopback JSON socket and pairing token have been removed. A separately packaged compatibility environment does not yet have a cross-package bridge; graphics-resource sharing and frame submission remain future work.
 
 ## Compatibility environment
 
