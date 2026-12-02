@@ -18,6 +18,8 @@ class TrackingTcpServer(
     @Volatile private var client: Socket? = null
     private var worker: Thread? = null
 
+    val isRunning: Boolean get() = running
+
     fun start() {
         if (running) return
         running = true
