@@ -24,13 +24,17 @@ Do not reverse the host/device roles. Whether the adapter powers or charges the 
 
 ## First bring-up
 
+The Android/Quest path and the PCVR path are separate bring-up stages.
+
 1. Build and install both APKs using docs/BUILD_ON_ANDROID.md.
 2. Launch AndroidVR Client on Quest first; it starts the local USB tunnel endpoint.
 3. On the phone, either start Wi-Fi listeners or connect the ADB USB tunnel.
-4. Start the phone's stereo test stream or the PC runtime bridge.
-5. Start immersive OpenXR on Quest. The Quest should show the test chart or incoming PC frames if the full pipeline works.
+4. Start the phone's stereo test stream.
+5. Start immersive OpenXR on Quest and verify the test chart and stereo eye separation.
 
-The 2D video preview remains available as a diagnostic fallback. The built-in test chart is not a PC/game capture source.
+The PCVR stage additionally needs the native Windows SteamVR driver build described in docs/BUILD_PC_HOST.md. OpenXR PC games must use SteamVR as their active OpenXR runtime for this driver path. The PC driver source has not yet been built or registered, so the test chart is currently the only source that can be prepared without the Windows driver.
+
+The 2D video preview remains available as a diagnostic fallback. The built-in test chart is not a PC/game capture source. Colab currently prepares or cross-compiles only the portable PC transport; it does not build the Windows runtime driver.
 
 ## What is not implemented
 
