@@ -66,7 +66,7 @@ Application -> Quest: haptic events are routed. Recenter is currently applied by
 
 ## Transport
 
-Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths. Transport selection must not change device roles.
+Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths. USB is preferred for video, while the Quest keeps its Wi-Fi media receiver connected as a standby path and only decodes Wi-Fi frames when recent USB video is absent. Transport selection must not change device roles.
 
 The existing ADB USB tunnel is phone-hosted and full-duplex. Physical hub power and data behavior remain unverified.
 
