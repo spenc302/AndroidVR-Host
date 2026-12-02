@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import android.os.Bundle
 import android.media.MediaCodec
+import org.json.JSONObject
+import org.json.JSONArray
 import android.graphics.Typeface
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -282,6 +284,19 @@ class MainActivity : Activity() {
                                         }
                                     }
                                 },
+                                onControl = { message ->
+                                    runOnUiThread {
+                                        val control = runCatching { JSONObject(message) }.getOrNull()
+                                        lastMessage = when (control?.optString("type")) {
+                                            "hello_ack" -> "USB control channel ready; Quest capabilities received."
+                                            "session_ready" -> "Quest OpenXR session is active over USB."
+                                            "session_stopped" -> "Quest OpenXR session stopped."
+                                            "pong" -> "USB control heartbeat received."
+                                            else -> "USB control: " + (control?.optString("type") ?: "invalid message")
+                                        }
+                                        refresh()
+                                    }
+                                },
                                 onStatus = { message ->
                                     val disconnected = message.startsWith("USB tunnel receiver stopped") ||
                                         message.startsWith("USB tunnel send failed")
@@ -302,6 +317,19 @@ class MainActivity : Activity() {
                                 }
                             )
                             tunnel.connect()
+                            tunnel.sendControl(
+                                JSONObject()
+                                    .put("type", "hello")
+                                    .put("protocol_major", 1)
+                                    .put("client", "AndroidVR Host")
+                                    .put("capabilities", JSONArray()
+                                        .put("h264")
+                                        .put("packed_sbs")
+                                        .put("head_pose")
+                                        .put("touch_controllers")
+                                        .put("hand_tracking"))
+                                    .toString()
+                            )
                             cachedUsbCodecConfig?.let { config ->
                                 tunnel.sendVideo(config, TEST_WIDTH, TEST_HEIGHT, 0L)
                             }
