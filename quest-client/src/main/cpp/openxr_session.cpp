@@ -36,6 +36,10 @@ std::atomic<bool> gRunning{false};
 std::mutex gThreadMutex;
 std::thread gSessionThread;
 
+struct PendingHaptic { int hand; float amplitude; XrDuration duration; float frequency; };
+std::mutex gHapticMutex;
+std::vector<PendingHaptic> gPendingHaptics;
+
 struct Swapchain {
     XrSwapchain handle{XR_NULL_HANDLE};
     int32_t width{0};
@@ -53,6 +57,7 @@ struct ControllerActions {
     XrAction secondary{XR_NULL_HANDLE};
     XrAction menu{XR_NULL_HANDLE};
     XrAction stickClick{XR_NULL_HANDLE};
+    XrAction haptic{XR_NULL_HANDLE};
     XrPath hands[2]{XR_NULL_PATH, XR_NULL_PATH};
     XrSpace gripSpaces[2]{XR_NULL_HANDLE, XR_NULL_HANDLE};
 };
@@ -270,6 +275,8 @@ bool createControllerActions(XrInstance instance, XrSession session, ControllerA
         "menu", "Menu Button", input.hands, 2);
     input.stickClick = makeAction(instance, input.set, XR_ACTION_TYPE_BOOLEAN_INPUT,
         "stick_click", "Thumbstick Click", input.hands, 2);
+    input.haptic = makeAction(instance, input.set, XR_ACTION_TYPE_VIBRATION_OUTPUT,
+        "haptic", "Haptic Output", input.hands, 2);
 
     const XrPath profile = makePath(instance, "/interaction_profiles/oculus/touch_controller");
     std::vector<XrActionSuggestedBinding> bindings;
@@ -291,6 +298,8 @@ bool createControllerActions(XrInstance instance, XrSession session, ControllerA
     add(input.menu, "/user/hand/left/input/menu/click");
     add(input.stickClick, "/user/hand/left/input/thumbstick/click");
     add(input.stickClick, "/user/hand/right/input/thumbstick/click");
+    add(input.haptic, "/user/hand/left/output/haptic");
+    add(input.haptic, "/user/hand/right/output/haptic");
     XrInteractionProfileSuggestedBinding suggested{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
     suggested.interactionProfile = profile;
     suggested.countSuggestedBindings = static_cast<uint32_t>(bindings.size());
@@ -788,6 +797,24 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         result = xrBeginFrame(session, &beginInfo);
         if (XR_FAILED(result)) break;
         syncControllerActions(session, controllerActions);
+        std::vector<PendingHaptic> pendingHaptics;
+        {
+            std::lock_guard<std::mutex> hapticLock(gHapticMutex);
+            pendingHaptics.swap(gPendingHaptics);
+        }
+        if (controllerActions.haptic != XR_NULL_HANDLE) {
+            for (const auto& pulse : pendingHaptics) {
+                XrHapticActionInfo hapticInfo{XR_TYPE_HAPTIC_ACTION_INFO};
+                hapticInfo.action = controllerActions.haptic;
+                hapticInfo.subactionPath = controllerActions.hands[pulse.hand];
+                XrHapticVibration vibration{XR_TYPE_HAPTIC_VIBRATION};
+                vibration.duration = pulse.duration;
+                vibration.frequency = pulse.frequency;
+                vibration.amplitude = pulse.amplitude;
+                xrApplyHapticFeedback(session, &hapticInfo,
+                    reinterpret_cast<const XrHapticBaseHeader*>(&vibration));
+            }
+        }
 
         uint32_t locatedCount = 0;
         XrViewState viewState{XR_TYPE_VIEW_STATE};
@@ -963,6 +990,33 @@ Java_com_androidvrhost_questclient_OpenXrProbe_startSession(
 extern "C" JNIEXPORT void JNICALL
 Java_com_androidvrhost_questclient_OpenXrProbe_stopSession(JNIEnv*, jobject) {
     gRunning = false;
+    { std::lock_guard<std::mutex> hapticLock(gHapticMutex); gPendingHaptics.clear(); }
     std::lock_guard<std::mutex> lock(gThreadMutex);
     if (gSessionThread.joinable()) gSessionThread.join();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_androidvrhost_questclient_OpenXrProbe_applyHaptic(
+        JNIEnv* env, jobject, jstring handName, jfloat amplitude,
+        jlong durationNs, jfloat frequencyHz) {
+    if (!gRunning || handName == nullptr || !std::isfinite(amplitude) ||
+        amplitude < 0.0f || amplitude > 1.0f || durationNs <= 0 ||
+        durationNs > 2000000000LL || !std::isfinite(frequencyHz) ||
+        (frequencyHz != 0.0f && (frequencyHz < 1.0f || frequencyHz > 320.0f))) {
+        return JNI_FALSE;
+    }
+    const char* rawHand = env->GetStringUTFChars(handName, nullptr);
+    if (rawHand == nullptr) return JNI_FALSE;
+    const std::string hand(rawHand);
+    env->ReleaseStringUTFChars(handName, rawHand);
+    const int handIndex = hand == "left" ? 0 : (hand == "right" ? 1 : -1);
+    if (handIndex < 0) return JNI_FALSE;
+
+    {
+        std::lock_guard<std::mutex> hapticLock(gHapticMutex);
+        if (gPendingHaptics.size() >= 32) gPendingHaptics.erase(gPendingHaptics.begin());
+        gPendingHaptics.push_back(PendingHaptic{
+            handIndex, amplitude, static_cast<XrDuration>(durationNs), frequencyHz});
+    }
+    return JNI_TRUE;
 }
