@@ -1,0 +1,55 @@
+# PC capture and encoding implementation plan
+
+This document separates the shared PC pipeline from the three runtime-specific capture mechanisms. It is a source-development checklist, not a claim that the adapters are already implemented.
+
+## Shared pipeline
+
+1. Runtime adapter obtains a stereo compositor image without modifying the application's submitted image.
+2. Graphics adapter copies the two eye images into an owned packed side-by-side frame.
+3. Encoder converts the packed frame to H.264 and emits codec configuration before dependent access units.
+4. A bounded queue decouples compositor timing from socket writes.
+5. AvrmClient sends AVRM frames and receives Quest tracking/control over AVTR.
+
+FrameQueue.h is the bounded queue implementation. It owns encoded bytes, drops stale ordinary frames under pressure, and protects keyframes/codec configuration where possible. Runtime callbacks must never wait for network I/O.
+
+## OpenVR / SteamVR
+
+Use IVRCompositor::GetMirrorTextureD3D11 once per eye, copy the returned shader-resource view into owned D3D11 resources, and call ReleaseMirrorTextureD3D11 for each returned view. Valve documents these as undistorted compositor mirror images, which makes this the most direct first PC adapter.
+
+Official interface: https://github.com/ValveSoftware/openvr/blob/master/headers/openvr.h
+
+## OpenXR
+
+Use a Windows OpenXR API layer, registered through the OpenXR loader layer manifest. The layer must negotiate the loader interface, forward all unhandled calls, track swapchain handles and graphics bindings, and intercept frame submission. A first implementation should explicitly support D3D11 only and reject unsupported graphics bindings cleanly.
+
+Important limitation: xrEndFrame describes submitted composition layers, not a universal final compositor mirror. A layer must retain the application's swapchain image references safely and copy the relevant eye images before they can be reused. Array swapchains, projection sub-images, image rectangles, multiple layers and alpha composition need deliberate handling. Do not assume every OpenXR application uses one side-by-side texture.
+
+Khronos rendering/swapchain specification: https://github.com/KhronosGroup/OpenXR-Docs/blob/main/specification/sources/chapters/rendering.adoc
+
+## Oculus PC
+
+Use the Oculus PC SDK mirror-texture path for the active session, copy the left/right mirror image into owned graphics resources, then release the SDK mirror texture according to the SDK lifetime rules. Keep this adapter behind a separate optional SDK build flag because the SDK headers and runtime are not part of the common transport project.
+
+## Encoding
+
+The initial Windows encoder target is Media Foundation H.264 with hardware transforms preferred and a software fallback. The adapter must:
+- negotiate a supported even packed width and height;
+- emit SPS/PPS codec configuration before dependent frames;
+- mark IDR frames as keyframes;
+- respond to request_keyframe control messages;
+- use monotonic presentation timestamps;
+- expose encoder failures and device removal to the host state machine.
+
+A later hardware-specific encoder can replace Media Foundation without changing AVRM transport.
+
+## Threading and ownership
+
+- Runtime/compositor callbacks only acquire/copy or enqueue work; never send TCP packets there.
+- Every queued frame owns its bytes or graphics resource references.
+- Release OpenVR/Oculus mirror resources on the documented owning API path.
+- Stop capture before destroying the graphics device or encoder.
+- On resolution changes, drain/recreate the encoder and send new codec configuration followed by an IDR frame.
+
+## Current implementation boundary
+
+The transport client and adapter interface exist. The bounded owned-frame queue is now added. Runtime-specific capture, Windows graphics copies, Media Foundation encoding, runtime input injection, authentication, audio, adaptive bitrate, and clock synchronization remain separate implementation tasks. No build or hardware test has been run as part of this source work.
