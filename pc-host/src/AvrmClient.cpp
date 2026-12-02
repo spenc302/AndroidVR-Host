@@ -147,6 +147,12 @@ void AvrmClient::setTrackingCallback(
     trackingCallback_ = std::move(callback);
 }
 
+void AvrmClient::setControlCallback(
+    std::function<void(const std::string&)> callback) {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
+    controlCallback_ = std::move(callback);
+}
+
 bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
     if (!frame.bytes || frame.length == 0 || frame.width == 0 || frame.height == 0 ||
         (frame.width % 2) != 0)
@@ -232,14 +238,14 @@ void AvrmClient::readTrackingLoop() {
         const std::uint8_t version = header[4];
         const std::uint8_t channel = header[5];
         const std::uint32_t length = read32(header + 8);
-        if (magic != kAvtrMagic || version != kVersion || channel != 3 ||
-            length > kMaxTrackingBytes) break;
+        if (magic != kAvtrMagic || version != kVersion ||
+            (channel != 3 && channel != 4) || length > kMaxTrackingBytes) break;
         std::string json(length, '\0');
         if (length && !receiveExact(reinterpret_cast<std::uint8_t*>(&json[0]), length)) break;
         std::function<void(const std::string&)> callback;
         {
             std::lock_guard<std::mutex> lock(callbackMutex_);
-            callback = trackingCallback_;
+            callback = channel == 3 ? trackingCallback_ : controlCallback_;
         }
         if (callback) {
             try { callback(json); } catch (...) { /* keep the transport reader alive */ }
