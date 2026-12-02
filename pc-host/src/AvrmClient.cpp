@@ -262,9 +262,15 @@ void AvrmClient::close() {
 #else
     const AvrmSocket invalidSocket = -1;
 #endif
+    const AvrmSocket activeSocket = socket_.load();
+#ifdef _WIN32
+    if (activeSocket != INVALID_SOCKET) ::shutdown(activeSocket, SD_BOTH);
+#else
+    if (activeSocket >= 0) ::shutdown(activeSocket, SHUT_RDWR);
+#endif
     AvrmSocket oldSocket;
     {
-        // Serialize socket destruction against sendFrame/sendAll.
+        // Shutdown first to unblock a pending send, then serialize destruction.
         std::lock_guard<std::mutex> lock(mutex_);
         oldSocket = socket_.exchange(invalidSocket);
         closeSocket(oldSocket);
