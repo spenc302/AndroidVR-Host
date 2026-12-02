@@ -66,6 +66,12 @@ class QuestClientActivity : Activity() {
             onStatus = { message ->
                 val wasConnected = usbTunnelConnected
                 usbTunnelConnected = message.startsWith("ADB USB tunnel connected")
+                if (!wasConnected && usbTunnelConnected && mediaRunning) {
+                    mediaGeneration.incrementAndGet()
+                    mediaRunning = false
+                    mediaClient?.close()
+                    mediaClient = null
+                }
                 if (wasConnected && !usbTunnelConnected && openXrSessionActive) {
                     runOnUiThread {
                         if (!mediaRunning) xrVideoSurface?.let { startOpenXrMediaReceiver(it) }
