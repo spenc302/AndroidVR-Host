@@ -11,8 +11,8 @@ Run supported VR applications on the Android phone and use Quest 2 as the headse
 - Runs Android-native host services and launches installed Android applications through the built-in app library.
 - Native Android app launching does not require Winlator. A separate optional Wine/Winlator integration may be considered for selected Windows applications; it is not the default execution path.
 - Hosts an app-private Binder/AIDL XR session service. The current slice handles application lifecycle state and latest Quest tracking data; it is not yet a complete OpenXR runtime or compositor.
-- Runs OpenXR, OpenVR and Oculus PC API compatibility adapters for supported applications.
-- Receives Quest tracking and input, provides application-facing poses/actions, captures eye images and encodes them using Android-native media APIs.
+- Plans OpenXR first, followed by OpenVR and Oculus PC API compatibility adapters; none of the phone-side API adapters is complete yet.
+- Receives Quest tracking and input. Application-facing poses/actions, real eye-image capture and encoding integration remain to be implemented.
 
 ### Meta Quest — headset client
 
