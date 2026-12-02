@@ -18,6 +18,7 @@
 namespace androidvr {
 namespace {
 constexpr std::uint32_t kAvrmMagic = 0x4156524D; // AVRM
+constexpr std::uint32_t kAvtrMagic = 0x41565452; // AVTR
 constexpr std::uint8_t kVersion = 1;
 constexpr std::uint8_t kVideoChannel = 2;
 constexpr std::uint16_t kKeyFrameFlag = 1;
@@ -27,6 +28,7 @@ constexpr std::uint8_t kH264 = 1;
 constexpr std::size_t kEnvelopeBytes = 20;
 constexpr std::size_t kVideoMetadataBytes = 28;
 constexpr std::size_t kMaxPacketBytes = 8 * 1024 * 1024;
+constexpr std::size_t kMaxTrackingBytes = 32 * 1024;
 
 void put16(std::vector<std::uint8_t>& out, std::uint16_t value) {
     out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
@@ -41,6 +43,12 @@ void put32(std::vector<std::uint8_t>& out, std::uint32_t value) {
 void put64(std::vector<std::uint8_t>& out, std::uint64_t value) {
     for (int shift = 56; shift >= 0; shift -= 8)
         out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFF));
+}
+std::uint32_t read32(const std::uint8_t* bytes) {
+    return (static_cast<std::uint32_t>(bytes[0]) << 24) |
+        (static_cast<std::uint32_t>(bytes[1]) << 16) |
+        (static_cast<std::uint32_t>(bytes[2]) << 8) |
+        static_cast<std::uint32_t>(bytes[3]);
 }
 const char* backendName(RuntimeBackend backend) {
     switch (backend) {
@@ -128,7 +136,15 @@ bool AvrmClient::connectToPhone(const std::string& phoneAddress,
         return false;
     }
     sequence_ = 0;
+    running_ = true;
+    readerThread_ = std::thread(&AvrmClient::readTrackingLoop, this);
     return true;
+}
+
+void AvrmClient::setTrackingCallback(
+    std::function<void(const std::string&)> callback) {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
+    trackingCallback_ = std::move(callback);
 }
 
 bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
@@ -192,17 +208,65 @@ bool AvrmClient::receiveLine(std::string& line) {
     return false;
 }
 
-void AvrmClient::close() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    closeSocket(socket_);
+bool AvrmClient::receiveExact(std::uint8_t* bytes, std::size_t length) {
+    std::size_t received = 0;
+    while (received < length && running_) {
 #ifdef _WIN32
-    socket_ = INVALID_SOCKET;
+        const int count = ::recv(socket_, reinterpret_cast<char*>(bytes + received),
+                                 static_cast<int>(length - received), 0);
+#else
+        const auto count = ::recv(socket_, bytes + received, length - received, 0);
+#endif
+        if (count <= 0) return false;
+        received += static_cast<std::size_t>(count);
+    }
+    return received == length;
+}
+
+void AvrmClient::readTrackingLoop() {
+    while (running_) {
+        std::uint8_t header[12]{};
+        if (!receiveExact(header, sizeof(header))) break;
+        const std::uint32_t magic = read32(header);
+        const std::uint8_t version = header[4];
+        const std::uint8_t channel = header[5];
+        const std::uint32_t length = read32(header + 8);
+        if (magic != kAvtrMagic || version != kVersion || channel != 3 ||
+            length > kMaxTrackingBytes) break;
+        std::string json(length, '\0');
+        if (length && !receiveExact(reinterpret_cast<std::uint8_t*>(&json[0]), length)) break;
+        std::function<void(const std::string&)> callback;
+        {
+            std::lock_guard<std::mutex> lock(callbackMutex_);
+            callback = trackingCallback_;
+        }
+        if (callback) callback(json);
+    }
+    running_ = false;
+}
+
+void AvrmClient::close() {
+    running_ = false;
+    AvrmSocket oldSocket;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        oldSocket = socket_;
+#ifdef _WIN32
+        socket_ = INVALID_SOCKET;
+#else
+        socket_ = -1;
+#endif
+    }
+    closeSocket(oldSocket);
+    if (readerThread_.joinable() &&
+        readerThread_.get_id() != std::this_thread::get_id()) {
+        readerThread_.join();
+    }
+#ifdef _WIN32
     if (winsockStarted_) {
         WSACleanup();
         winsockStarted_ = false;
     }
-#else
-    socket_ = -1;
 #endif
 }
 
