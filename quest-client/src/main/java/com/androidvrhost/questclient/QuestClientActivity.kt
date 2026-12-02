@@ -46,6 +46,8 @@ class QuestClientActivity : Activity() {
     @Volatile private var xrVideoHeight = VIDEO_HEIGHT
     @Volatile private var xrVideoSurface: Surface? = null
     @Volatile private var xrDecoder: H264SurfaceDecoder? = null
+    @Volatile private var xrDecoderWidth = 0
+    @Volatile private var xrDecoderHeight = 0
     @Volatile private var usbTunnelConnected = false
     @Volatile private var openXrSessionActive = false
     private var usbTunnelServer: UsbTunnelServer? = null
@@ -336,6 +338,8 @@ class QuestClientActivity : Activity() {
         xrFrameAvailable.set(false)
         try { xrDecoder?.stop() } catch (_: Exception) {}
         xrDecoder = null
+        xrDecoderWidth = 0
+        xrDecoderHeight = 0
         val texture = SurfaceTexture(textureId)
         texture.setDefaultBufferSize(VIDEO_WIDTH, VIDEO_HEIGHT)
         texture.setOnFrameAvailableListener(
@@ -358,21 +362,28 @@ class QuestClientActivity : Activity() {
             while (mediaRunning && generation == mediaGeneration.get() && !Thread.currentThread().isInterrupted) {
                 val client = MediaTcpClient()
                 mediaClient = client
-                var decoder: H264SurfaceDecoder? = null
+                var decoder: H264SurfaceDecoder? = xrDecoder
+                var decoderWidth = xrDecoderWidth
+                var decoderHeight = xrDecoderHeight
                 try {
                     client.readLoop(host, MEDIA_PORT) { frame ->
                         xrVideoPackedStereo = frame.packedStereo
                         xrVideoWidth = frame.width
                         xrVideoHeight = frame.height
                         synchronized(this@QuestClientActivity) {
-                            val active = decoder ?: H264SurfaceDecoder(
-                                frame.width, frame.height, surface
-                            ).also {
+                            if (decoder == null || decoderWidth != frame.width || decoderHeight != frame.height) {
+                                decoder?.stop()
+                                val replacement = H264SurfaceDecoder(frame.width, frame.height, surface)
                                 xrSurfaceTexture?.setDefaultBufferSize(frame.width, frame.height)
-                                it.start()
-                                decoder = it
-                                xrDecoder = it
+                                replacement.start()
+                                decoder = replacement
+                                decoderWidth = frame.width
+                                decoderHeight = frame.height
+                                xrDecoder = replacement
+                                xrDecoderWidth = frame.width
+                                xrDecoderHeight = frame.height
                             }
+                            val active = checkNotNull(decoder)
                             if (!active.queueAccessUnit(frame)) {
                                 Thread.sleep(2)
                                 active.queueAccessUnit(frame)
@@ -388,7 +399,11 @@ class QuestClientActivity : Activity() {
                 } finally {
                     synchronized(this@QuestClientActivity) {
                         decoder?.stop()
-                        if (xrDecoder === decoder) xrDecoder = null
+                        if (xrDecoder === decoder) {
+                            xrDecoder = null
+                            xrDecoderWidth = 0
+                            xrDecoderHeight = 0
+                        }
                     }
                     if (mediaClient === client) mediaClient = null
                 }
@@ -471,12 +486,15 @@ class QuestClientActivity : Activity() {
             xrVideoHeight = frame.height
             val surface = xrVideoSurface ?: mediaSurfaceView.holder.surface
             if (!surface.isValid) return
-            val decoder = xrDecoder ?: H264SurfaceDecoder(
-                frame.width, frame.height, surface
-            ).also {
+            var decoder = xrDecoder
+            if (decoder == null || xrDecoderWidth != frame.width || xrDecoderHeight != frame.height) {
+                decoder?.stop()
+                decoder = H264SurfaceDecoder(frame.width, frame.height, surface)
                 if (xrVideoSurface != null) xrSurfaceTexture?.setDefaultBufferSize(frame.width, frame.height)
-                it.start()
-                xrDecoder = it
+                decoder.start()
+                xrDecoder = decoder
+                xrDecoderWidth = frame.width
+                xrDecoderHeight = frame.height
             }
             if (decoder.queueAccessUnit(frame)) decoder.renderAvailable()
         } catch (error: Exception) {
