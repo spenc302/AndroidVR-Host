@@ -10,7 +10,6 @@ This project is intended to be editable and buildable from an Android device. Us
 4. Allow Gradle sync to complete. If the IDE asks for a Gradle version, use 8.11.1.
 5. Install Android SDK Platform 35 and Build Tools through the IDE's SDK manager.
 6. Install Android NDK and CMake 3.22.1 through SDK Tools; the Quest module builds native C++ OpenXR code.
-7. Allow Maven Central dependencies to download, including Kadb and Kotlin coroutines.
 
 ## Build the phone host
 
@@ -41,16 +40,9 @@ Transfer and sideload the Quest APK onto Quest 2. The companion Activity current
 
 The test chart is a diagnostic source, not a PC/game capture source or immersive renderer. The control protocol and media socket are unauthenticated and unencrypted; use only a trusted private network and do not expose either port publicly.
 
-## First USB ADB probe
+## USB status
 
-1. Enable Developer Mode and USB debugging for Quest 2.
-2. Connect the Quest through the downstream USB-A port on the hub. The phone remains the USB host through the hub's built-in USB-C lead.
-3. Open AndroidVR Host and tap **Connect Quest over USB (ADB)**.
-4. Approve the Android USB access prompt on the phone.
-5. Approve the separate RSA debugging authorization prompt in the Quest.
-6. A successful probe reports the Quest model and `ANDROIDVR_USB_OK`.
-
-This confirms ADB USB access only. The persistent USB control/media tunnel is not implemented yet.
+The app currently provides USB descriptor diagnostics and generic bulk transport groundwork only. Direct ADB-over-USB has been researched but is not integrated because the available Kadb release requires a newer Kotlin toolchain than this phone-first project currently uses. Do not expect the **USB diagnostics** option to establish a data session yet.
 
 ## OpenXR diagnostics
 
