@@ -44,9 +44,10 @@ class MainActivity : Activity() {
     private var mediaPipeline: PhoneMediaPipeline? = null
     private var testPatternRenderer: StereoTestPatternRenderer? = null
     @Volatile private var usbTunnelClient: UsbTunnelClient? = null
+    @Volatile private var adbSession: AutoCloseable? = null
     @Volatile private var usbTunnelRunning = false
     private var usbAdbThread: Thread? = null
-    private val usbPermissionAction by lazy { "$"+"packageName.USB_PERMISSION" }
+    private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION" }
     private var usbReceiverRegistered = false
     private val usbPermissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -98,7 +99,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(text("AndroidVR Host", 28f, true))
-        page.addView(text("Phone-powered VR host · v0.4.0", 14f).apply {
+        page.addView(text("Phone-powered VR host · v0.5.0", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
@@ -166,10 +167,10 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "OpenXR: runtime probe implemented; immersive session/rendering pending\n" +
-                "OpenVR: adapter planned\nOculus PC API: adapter planned\n" +
-                "H.264 encoder, media transport and stereo test source: source implemented; Quest OpenXR output pending\n" +
-                "Hand tracking: Quest manifest capability enabled; runtime joint sampling pending",
+            "OpenXR: immersive GLES session, stereo swapchains and video texture path implemented; device verification pending\n" +
+                "OpenVR: compatibility adapter remains future work\nOculus PC API: compatibility adapter remains future work\n" +
+                "H.264: Wi-Fi and ADB USB tunnel media paths implemented; real PC/game capture source remains future work\n" +
+                "Tracking: head pose, Touch controller actions and hand-joint samples forwarded to phone; device verification pending",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
@@ -226,7 +227,9 @@ class MainActivity : Activity() {
         Thread({
             val result = runCatching {
                 runBlocking(Dispatchers.IO) {
-                    KadbUsb.create(applicationContext, device).use { adb ->
+                    val adb = KadbUsb.create(applicationContext, device)
+                    adbSession = adb
+                    try {
                         val response = adb.shell("echo ANDROIDVR_USB_OK; getprop ro.product.model")
                         check(response.exitCode == 0) {
                             "ADB shell failed ($"+"{response.exitCode}): $"+"{response.output}"
@@ -263,6 +266,9 @@ class MainActivity : Activity() {
                             forward.close()
                         }
                         response.output.trim().ifBlank { "ADB shell connected." }
+                    } finally {
+                        adbSession = null
+                        adb.close()
                     }
                 }
             }
@@ -337,6 +343,8 @@ class MainActivity : Activity() {
         usbTunnelRunning = false
         usbTunnelClient?.close()
         usbTunnelClient = null
+        try { adbSession?.close() } catch (_: Exception) {}
+        adbSession = null
         usbAdbThread?.interrupt()
         usbAdbThread = null
     }
