@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ComponentName
+import android.content.ServiceConnection
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.IBinder
 import com.flyfishxu.kadb.usb.KadbUsb
 import com.flyfishxu.kadb.cert.KadbCert
 import com.flyfishxu.kadb.cert.OkioFilePrivateKeyStore
@@ -22,6 +25,10 @@ import org.json.JSONArray
 import android.graphics.Typeface
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.Toast
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -36,8 +43,10 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
-import com.androidvrhost.runtime.LocalRuntimeIpcServer
-import com.androidvrhost.runtime.RuntimeIpcCredentials
+import com.androidvrhost.runtime.IRuntimeSession
+import com.androidvrhost.runtime.RuntimeSessionService
+import com.androidvrhost.apps.InstalledAndroidApp
+import com.androidvrhost.apps.InstalledAppCatalog
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -47,8 +56,23 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
-    private var runtimeIpcServer: LocalRuntimeIpcServer? = null
-    private lateinit var runtimeIpcToken: String
+    private var runtimeSession: IRuntimeSession? = null
+    private var runtimeServiceBound = false
+    private lateinit var appSearch: EditText
+    private lateinit var appLibraryContainer: LinearLayout
+    private var installedApps: List<InstalledAndroidApp> = emptyList()
+    private val runtimeServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            runtimeSession = IRuntimeSession.Stub.asInterface(service)
+            lastMessage = "Android-native Binder runtime service connected."
+            refresh()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            runtimeSession = null
+            lastMessage = "Runtime service disconnected."
+            refresh()
+        }
+    }
     @Volatile private var wifiControlConnected = false
     private var wifiServer: WifiHostServer? = null
     private var trackingServer: TrackingTcpServer? = null
@@ -97,8 +121,7 @@ class MainActivity : Activity() {
             registerReceiver(usbPermissionReceiver, filter)
         }
         usbReceiverRegistered = true
-        runtimeIpcToken = RuntimeIpcCredentials.getOrCreate(this)
-        ensureRuntimeIpcServer()
+        bindRuntimeSessionService()
         render()
     }
 
@@ -162,7 +185,7 @@ class MainActivity : Activity() {
                 trackingServer = null
                 mediaServer?.stop()
                 mediaServer = null
-                runtimeIpcServer?.stop()
+                runCatching { runtimeSession?.setApplicationState("idle") }
                 session = session.copy(state = SessionState.State.IDLE)
                 lastMessage = "Host stopped."
                 refresh()
@@ -186,19 +209,45 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "Game API compatibility: OpenXR, OpenVR and Oculus PC adapters are planned together on one shared phone-side session service; not implemented yet\n" +
+            "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
+                "XR compatibility: a native shared session service is being built; OpenXR is the first runtime target\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
-                "Media: Android H.264 test encoder plus Wi-Fi and ADB USB transport source implemented\n" +
-                "Local runtime IPC: 127.0.0.1:47780 (loopback only) · token shown below\n" +
-                "Real game rendering: Winlator/Wine integration and eye-image capture are the next major development stage",
+                "Media: Android H.264 test encoder plus Wi-Fi and phone-host USB transport source implemented\n" +
+                "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
-        page.addView(text("Runtime IPC pairing", 16f, true).apply { setPadding(0, 12, 0, 4) })
-        page.addView(text("Endpoint: 127.0.0.1:47780\nToken: $runtimeIpcToken\nThe token is for the phone-side compatibility environment. The socket is not exposed to Wi-Fi.", 12f).apply {
-            setTextColor(0xFF9EADBF.toInt())
-            setTextIsSelectable(true)
+        page.addView(text("Android app library", 20f, true).apply {
+            setPadding(0, 24, 0, 8)
         })
+        page.addView(text(
+            "Browse and launch apps installed on the phone. This is a native Android launcher; an app still needs its own XR support or a compatible runtime adapter to render as immersive VR.",
+            13f
+        ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+        appSearch = EditText(this).apply {
+            hint = "Search installed apps"
+            setSingleLine(true)
+            setTextColor(0xFFF2F5FA.toInt())
+            setHintTextColor(0xFF8291A4.toInt())
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    renderAppLibraryList(s?.toString().orEmpty())
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        page.addView(appSearch)
+        page.addView(Button(this).apply {
+            text = "Refresh app library"
+            setOnClickListener { refreshAppLibrary() }
+        })
+        appLibraryContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 8, 0, 8)
+        }
+        page.addView(appLibraryContainer)
+        refreshAppLibrary()
 
         page.addView(text("Diagnostics", 20f, true).apply {
             setPadding(0, 24, 0, 8)
@@ -276,7 +325,7 @@ class MainActivity : Activity() {
                         try {
                             val tunnel = UsbTunnelClient(
                                 onTracking = { sample ->
-                                    runtimeIpcServer?.updateTrackingSample(sample)
+                                    publishTrackingSample(sample)
                                     val now = System.currentTimeMillis()
                                     if (now - lastUsbTrackingUiUpdateMs >= 1_000L) {
                                         lastUsbTrackingUiUpdateMs = now
@@ -452,12 +501,86 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun ensureRuntimeIpcServer() {
-        if (runtimeIpcServer?.isRunning == true) return
-        runtimeIpcServer?.stop()
-        runtimeIpcServer = LocalRuntimeIpcServer(runtimeIpcToken) { message ->
-            runOnUiThread { lastMessage = message; refresh() }
-        }.also { it.start() }
+    private fun bindRuntimeSessionService() {
+        if (runtimeServiceBound) return
+        runtimeServiceBound = bindService(
+            Intent(this, RuntimeSessionService::class.java),
+            runtimeServiceConnection,
+            Context.BIND_AUTO_CREATE
+        )
+        if (!runtimeServiceBound) lastMessage = "Unable to bind the Android runtime service."
+    }
+
+    private fun publishTrackingSample(sample: String) {
+        runCatching { runtimeSession?.updateTrackingSample(sample) }
+    }
+
+    private fun refreshAppLibrary() {
+        installedApps = runCatching { InstalledAppCatalog(this).listLaunchableApps() }
+            .getOrElse {
+                Toast.makeText(this, "Unable to read installed apps: ${it.message}", Toast.LENGTH_LONG).show()
+                emptyList()
+            }
+        renderAppLibraryList(appSearch.text?.toString().orEmpty())
+    }
+
+    private fun renderAppLibraryList(filter: String) {
+        if (!::appLibraryContainer.isInitialized) return
+        appLibraryContainer.removeAllViews()
+        val query = filter.trim().lowercase()
+        val matches = installedApps.filter {
+            query.isBlank() || it.label.lowercase().contains(query) ||
+                it.packageName.lowercase().contains(query)
+        }
+        appLibraryContainer.addView(TextView(this).apply {
+            text = "${matches.size} app(s) available"
+            textSize = 12f
+            setTextColor(0xFF9EADBF.toInt())
+            setPadding(0, 4, 0, 8)
+        })
+        if (matches.isEmpty()) {
+            appLibraryContainer.addView(TextView(this).apply {
+                text = "No launchable apps match this search."
+                textSize = 14f
+                setTextColor(0xFFB8C4D3.toInt())
+            })
+            return
+        }
+        matches.forEach { app ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, 3, 0, 3)
+            }
+            row.addView(TextView(this).apply {
+                text = "${app.label}\n${app.packageName}"
+                textSize = 13f
+                setTextColor(0xFFF2F5FA.toInt())
+                setPadding(4, 4, 8, 4)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(Button(this).apply {
+                text = "Launch"
+                setOnClickListener { launchInstalledApp(app) }
+            })
+            appLibraryContainer.addView(row)
+        }
+    }
+
+    private fun launchInstalledApp(app: InstalledAndroidApp) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
+        if (launchIntent == null) {
+            Toast.makeText(this, "No launcher activity for ${app.label}.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            runtimeSession?.setApplicationState("starting")
+            startActivity(launchIntent)
+            runtimeSession?.setApplicationState("running")
+        }.onFailure {
+            runCatching { runtimeSession?.setApplicationState("error") }
+            Toast.makeText(this, "Unable to launch ${app.label}: ${it.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun stopStereoTestStream() {
@@ -516,7 +639,7 @@ class MainActivity : Activity() {
             } else if (mediaServer?.isRunning == false) mediaServer?.start()
             trackingServer?.stop()
             trackingServer = TrackingTcpServer(
-                onSample = { sample -> runtimeIpcServer?.updateTrackingSample(sample) }
+                onSample = { sample -> publishTrackingSample(sample) }
             ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
@@ -604,8 +727,11 @@ class MainActivity : Activity() {
         trackingServer = null
         mediaServer?.stop()
         mediaServer = null
-        runtimeIpcServer?.stop()
-        runtimeIpcServer = null
+        if (runtimeServiceBound) {
+            unbindService(runtimeServiceConnection)
+            runtimeServiceBound = false
+        }
+        runtimeSession = null
         if (usbReceiverRegistered) {
             try { unregisterReceiver(usbPermissionReceiver) } catch (_: Exception) {}
             usbReceiverRegistered = false

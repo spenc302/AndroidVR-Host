@@ -4,6 +4,7 @@ plugins {
 }
 android {
     namespace = "com.androidvrhost"
+    buildFeatures { aidl = true }
     compileSdk = 36
     defaultConfig {
         applicationId = "com.androidvrhost"
