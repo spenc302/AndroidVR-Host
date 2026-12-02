@@ -141,6 +141,10 @@ class MainActivity : Activity() {
             lastMessage = "Starting Wi-Fi listener on TCP port 47777…"
             refresh()
         } else {
+            wifiServer?.stop()
+            wifiServer = null
+            mediaServer?.stop()
+            mediaServer = null
             session = session.copy(transport = TransportKind.USB, state = SessionState.State.DISCONNECTED)
             lastMessage = "USB discovery only (not a data connection):\n" +
                 UsbDiagnostics.describeAttachedDevices(this)
