@@ -36,10 +36,11 @@ The private Binder contract currently provides:
 1. Application lifecycle state.
 2. Validated Quest tracking samples with monotonic timestamps and explicit coordinate metadata.
 3. Freshness-checked tracking-frame reads.
-4. Per-eye FOV and recommended swapchain-resolution reads.
-5. Normalized left/right controller grip pose, trigger, squeeze, thumbstick and button states.
-6. Yaw-only recenter and translation of head, controller and hand-joint poses.
-7. Haptic dispatch back to Quest.
+4. Per-eye FOV, recommended swapchain resolution and current per-eye pose reads.
+5. Quest predicted display timestamp and period metadata, preserved with tracking/action snapshots.
+6. Normalized left/right controller grip pose, trigger, squeeze, thumbstick and button states.
+7. Yaw-only recenter and translation of head, eye, controller and hand-joint poses.
+8. Haptic dispatch back to Quest.
 
 The next OpenXR work must integrate a real Android runtime library and connect its device driver and compositor to this session. The private Binder contract alone cannot be advertised to the Khronos loader as a runtime.
 
@@ -59,7 +60,7 @@ The synthetic stereo chart remains a diagnostic source only. MediaProjection pro
 
 Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints, view FOV/resolution and tracking validity.
 
-Phone-side adapter -> application: freshness-checked tracking, view configuration and normalized action-state data are available through the internal session contract. A real OpenXR runtime must still implement API-level pose/view/action queries, predicted display timing, reference spaces and swapchains.
+Phone-side adapter -> application: freshness-checked tracking, view configuration and normalized action-state data are available through the internal session contract. A real OpenXR runtime must still implement API-level pose/view/action queries, host-side frame prediction, reference spaces and swapchains.
 
 Application -> Quest: haptic events are routed. Recenter is currently applied by the phone-side session service to subsequent tracking reads.
 
