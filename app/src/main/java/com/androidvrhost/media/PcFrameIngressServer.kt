@@ -147,7 +147,8 @@ class PcFrameIngressServer(
         val eyeLayout = metadata.readUnsignedByte()
         val codec = metadata.readUnsignedByte()
         metadata.readUnsignedShort()
-        require(width > 0 && height > 0) { "Invalid PC frame dimensions" }
+        require(width > 0 && height > 0 && width % 2 == 0) { "Invalid PC frame dimensions" }
+        require(payloadLength > VIDEO_METADATA_BYTES) { "Empty PC video access unit" }
         require(eyeLayout == EYE_PACKED_STEREO) { "PC bridge must send packed side-by-side stereo" }
         require(codec == CODEC_H264) { "Unsupported PC video codec" }
         val bytes = ByteArray(payloadLength - VIDEO_METADATA_BYTES)
