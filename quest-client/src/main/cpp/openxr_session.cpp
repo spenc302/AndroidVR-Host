@@ -821,7 +821,6 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     for (auto& view : projectionViews) view = {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW};
     XrCompositionLayerProjection projectionLayer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
     projectionLayer.space = localSpace;
-    auto lastTrackingSend = std::chrono::steady_clock::now();
 
     while (gRunning && !exitRenderLoop) {
         XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
@@ -999,9 +998,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         endInfo.layers = endInfo.layerCount ? layers : nullptr;
         xrEndFrame(session, &endInfo);
 
-        const auto now = std::chrono::steady_clock::now();
-        if ((trackingFd >= 0 || trackingCallback) &&
-            now - lastTrackingSend >= std::chrono::milliseconds(33)) {
+        if (trackingFd >= 0 || trackingCallback) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions, viewState.viewStateFlags, frameState.predictedDisplayPeriod,
@@ -1017,7 +1014,6 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                 env->DeleteLocalRef(value);
                 if (env->ExceptionCheck()) env->ExceptionClear();
             }
-            lastTrackingSend = now;
         }
     }
 
