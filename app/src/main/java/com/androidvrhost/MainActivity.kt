@@ -703,8 +703,8 @@ class MainActivity : Activity() {
             val sourceWidth = metrics.widthPixels.coerceAtLeast(2)
             val sourceHeight = metrics.heightPixels.coerceAtLeast(2)
             val scale = minOf(TEST_WIDTH.toFloat() / sourceWidth, TEST_HEIGHT.toFloat() / sourceHeight)
-            captureWidth = ((sourceWidth * scale).toInt().coerceAtLeast(2) / 2) * 2
-            captureHeight = ((sourceHeight * scale).toInt().coerceAtLeast(2) / 2) * 2
+            captureWidth = ((sourceWidth * scale).toInt().coerceAtLeast(64) / 16) * 16
+            captureHeight = ((sourceHeight * scale).toInt().coerceAtLeast(64) / 16) * 16
             val pipeline = PhoneMediaPipeline(
                 mediaServer = checkNotNull(mediaServer),
                 width = captureWidth,
