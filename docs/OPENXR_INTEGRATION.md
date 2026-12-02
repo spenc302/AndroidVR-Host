@@ -28,13 +28,14 @@ The current tracking packet includes OpenXR predicted display time. A synchroniz
 
 ## Architecture distinction
 
-The Quest's OpenXR runtime drives the physical headset display and obtains headset/controller/hand tracking. It does not execute applications on the phone. The phone requires its own application-side compatibility adapters and shared session service to expose Quest poses/actions and receive submitted eye images.
+The Quest's OpenXR runtime drives the physical headset display and obtains headset/controller/hand tracking. It does not execute applications on the phone. The phone requires its own Android OpenXR runtime library, runtime discovery/broker registration and shared session/compositor path to expose Quest poses/actions and receive submitted eye images. The Android Host app's current private Binder service is only an internal prototype and is not the client-facing OpenXR runtime.
 
 ## Current limitations
 
 - No application currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
-- The phone-side application compatibility environment and API adapters are not implemented.
+- The phone-side native Android OpenXR runtime library and Android runtime discovery/broker registration are not implemented. The current app-private Binder service only stores lifecycle state and the latest tracking sample.
 - The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
+- Monado is a useful Android OpenXR reference, but its documented built-in phone IMU path is primarily 3DoF; AndroidVR still needs to feed Quest-derived tracking into the phone-side runtime. See [Monado's Android overview](https://monado.freedesktop.org/).
 - Hand/controller availability depends on Quest runtime support, permissions and user settings.
 
 ## Build
