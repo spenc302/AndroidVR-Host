@@ -153,10 +153,11 @@ GLuint createVideoProgram() {
         uniform samplerExternalOES uVideo;
         uniform mat4 uTexMatrix;
         uniform float uEye;
+        uniform float uPackedStereo;
         uniform float uUseVideo;
         uniform float uTime;
         void main() {
-            vec2 packedUv = vec2(vUv.x * 0.5 + uEye * 0.5, vUv.y);
+            vec2 packedUv = vec2(mix(vUv.x, vUv.x * 0.5 + uEye * 0.5, uPackedStereo), vUv.y);
             vec4 transformed = uTexMatrix * vec4(packedUv, 0.0, 1.0);
             vec3 base = vec3(0.025 + 0.02 * uEye, 0.08, 0.16 + 0.04 * uEye);
             float grid = step(0.985, fract(vUv.x * 16.0)) +
@@ -467,6 +468,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     jmethodID createSurfaceCallback = env->GetMethodID(activityClass, "onOpenXrVideoSurfaceCreated",
         "(I)Landroid/view/Surface;");
     jmethodID updateTextureCallback = env->GetMethodID(activityClass, "updateOpenXrVideoTexture", "()[F");
+    jmethodID packedStereoCallback = env->GetMethodID(activityClass, "isOpenXrPackedStereo", "()Z");
     jmethodID stoppedCallback = env->GetMethodID(activityClass, "onOpenXrSessionStopped", "()V");
     jmethodID trackingCallback = env->GetMethodID(activityClass, "onNativeTrackingSample", "(Ljava/lang/String;)V");
 
@@ -701,10 +703,11 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     GLint videoLoc = glGetUniformLocation(program, "uVideo");
     GLint matrixLoc = glGetUniformLocation(program, "uTexMatrix");
     GLint eyeLoc = glGetUniformLocation(program, "uEye");
+    GLint packedStereoLoc = glGetUniformLocation(program, "uPackedStereo");
     GLint useVideoLoc = glGetUniformLocation(program, "uUseVideo");
     GLint timeLoc = glGetUniformLocation(program, "uTime");
 
-    if (!program || !framebuffer || !videoTexture || !vertexBuffer || positionLoc < 0) {
+    if (!program || !framebuffer || !videoTexture || !vertexBuffer || positionLoc < 0 || packedStereoLoc < 0) {
         reportStatus(env, activity, statusCallback, "Could not initialize the OpenXR GLES video renderer.");
         destroyControllerActions(controllerActions);
         if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
@@ -801,6 +804,14 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
         };
         bool hasVideo = false;
+        bool packedStereo = true;
+        if (packedStereoCallback) {
+            packedStereo = env->CallBooleanMethod(activity, packedStereoCallback) == JNI_TRUE;
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                packedStereo = true;
+            }
+        }
         jfloatArray matrixArray = nullptr;
         if (XR_SUCCEEDED(result) && frameState.shouldRender && updateTextureCallback) {
             matrixArray = static_cast<jfloatArray>(
@@ -856,6 +867,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                     glUniform1i(videoLoc, 0);
                     glUniformMatrix4fv(matrixLoc, 1, GL_FALSE, transform);
                     glUniform1f(eyeLoc, static_cast<float>(eye));
+                    glUniform1f(packedStereoLoc, packedStereo ? 1.f : 0.f);
                     glUniform1f(useVideoLoc, hasVideo ? 1.f : 0.f);
                     glUniform1f(timeLoc, static_cast<float>(
                         frameState.predictedDisplayTime / 1.0e9));
