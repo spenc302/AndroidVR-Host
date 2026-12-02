@@ -35,11 +35,12 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [x] Detect apps advertising the Khronos immersive-HMD category
 - [x] App-private Binder/AIDL lifecycle and tracking service
 - [x] Freshness-checked tracking-frame access and monotonic timestamp rejection
-- [x] Per-eye view-configuration access
+- [x] Per-eye view-configuration access including eye poses
+- [x] Quest predicted display timestamp and display-period metadata
 - [x] Normalized controller action-state mapping for both hands
 - [x] Yaw-only recenter and origin translation for head, controllers and hand joints
 - [x] Haptic dispatch back to Quest
-- [ ] Predicted display time, clock drift model and full reference-space management
+- [ ] Host-side predicted display-time model, clock drift and full reference-space management
 - [ ] Real application graphics capture path
 
 ## v0.5 — Real application API adapters
