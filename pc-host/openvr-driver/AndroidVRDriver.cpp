@@ -161,7 +161,7 @@ public:
         properties->SetStringProperty(container, vr::Prop_ManufacturerName_String, "AndroidVR");
         properties->SetStringProperty(container, vr::Prop_ModelNumber_String,
             left_ ? "AndroidVR Left Controller" : "AndroidVR Right Controller");
-        properties->SetStringProperty(container, vr::Prop_ControllerType_String, "androidvr_controller");
+        properties->SetStringProperty(container, vr::Prop_ControllerType_String, "oculus_touch");
         properties->SetInt32Property(container, vr::Prop_ControllerRoleHint_Int32,
             left_ ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand);
         properties->SetStringProperty(container, vr::Prop_InputProfilePath_String,
@@ -176,9 +176,9 @@ public:
             input->CreateVec2Component(container, "/input/thumbstick", &stick_) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, "/input/trigger/click", &triggerClick_) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, "/input/grip/click", &gripClick_) != vr::VRInputError_None ||
-            input->CreateBooleanComponent(container, "/input/a/click", &primary_) != vr::VRInputError_None ||
-            input->CreateBooleanComponent(container, "/input/b/click", &secondary_) != vr::VRInputError_None ||
-            input->CreateBooleanComponent(container, "/input/system/click", &menu_) != vr::VRInputError_None ||
+            input->CreateBooleanComponent(container, left_ ? "/input/x/click" : "/input/a/click", &primary_) != vr::VRInputError_None ||
+            input->CreateBooleanComponent(container, left_ ? "/input/y/click" : "/input/b/click", &secondary_) != vr::VRInputError_None ||
+            input->CreateBooleanComponent(container, left_ ? "/input/menu/click" : "/input/system/click", &menu_) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, "/input/thumbstick/click", &stickClick_) != vr::VRInputError_None)
             return vr::VRInitError_Driver_Failed;
 
