@@ -30,6 +30,15 @@ class H264SurfaceDecoder(
         }
     }
 
+    /** Queues a packet received from MediaTcpClient. */
+    fun queueAccessUnit(frame: VideoAccessUnit): Boolean {
+        require(frame.width == width && frame.height == height) {
+            "Video dimensions changed; recreate the decoder for ${frame.width}x${frame.height}"
+        }
+        val flags = if (frame.codecConfig) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0
+        return queueAccessUnit(frame.bytes, frame.presentationTimeNs / 1000L, flags)
+    }
+
     /** Queues one complete H.264 access unit; false means no input slot is ready. */
     fun queueAccessUnit(bytes: ByteArray, presentationTimeUs: Long, flags: Int = 0): Boolean {
         val active = codec ?: return false
