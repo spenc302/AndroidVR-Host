@@ -76,6 +76,7 @@ vr::DriverPose_t toDriverPose(const TrackedPose& source) {
 class HmdDisplay final : public vr::IVRDisplayComponent {
 public:
     explicit HmdDisplay(const DriverConfig& config) : config_(config) {}
+    explicit HmdDisplay(const DriverConfig& config) : config_(config) {}
     void GetWindowBounds(std::int32_t* x, std::int32_t* y,
                          std::uint32_t* width, std::uint32_t* height) override {
         *x = 0; *y = 0; *width = config_.eyeWidth * 2; *height = config_.eyeHeight;
@@ -89,8 +90,8 @@ public:
     void GetEyeOutputViewport(vr::EVREye eye, std::uint32_t* x,
                               std::uint32_t* y, std::uint32_t* width,
                               std::uint32_t* height) override {
-        *x = eye == vr::Eye_Left ? 0 : kEyeWidth;
-        *y = 0; *width = kEyeWidth; *height = kEyeHeight;
+        *x = eye == vr::Eye_Left ? 0 : config_.eyeWidth;
+        *y = 0; *width = config_.eyeWidth; *height = config_.eyeHeight;
     }
     void GetProjectionRaw(vr::EVREye, float* left, float* right,
                           float* top, float* bottom) override {
@@ -153,6 +154,7 @@ public:
 private:
     TrackingState& state_;
     HmdDisplay display_;
+    const DriverConfig& config_;
     std::uint32_t objectId_ = vr::k_unTrackedDeviceIndexInvalid;
     bool active_ = false;
 };
@@ -446,6 +448,7 @@ private:
     }
 
     AvrmClient& client_;
+    const DriverConfig config_;
     std::atomic<bool> stopping_{false};
     std::mutex queueMutex_;
     std::condition_variable queueCondition_;
@@ -547,6 +550,7 @@ public:
 
 private:
     TrackingState tracking_;
+    DriverConfig config_;
     AvrmClient client_;
     std::string phoneAddress_;
     std::atomic<bool> stopping_{false};
