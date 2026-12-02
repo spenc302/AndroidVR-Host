@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <atomic>
+#include <functional>
+#include <thread>
 #include <mutex>
 #include <string>
 
@@ -48,12 +50,15 @@ public:
                         std::uint16_t port,
                         RuntimeBackend backend);
     bool sendFrame(const EncodedFrameView& frame);
+    void setTrackingCallback(std::function<void(const std::string&)> callback);
     void close();
     bool connected() const;
 
 private:
     bool sendAll(const std::uint8_t* bytes, std::size_t length);
     bool receiveLine(std::string& line);
+    bool receiveExact(std::uint8_t* bytes, std::size_t length);
+    void readTrackingLoop();
 
     mutable std::mutex mutex_;
     AvrmSocket socket_ =
@@ -64,6 +69,10 @@ private:
 #endif
     std::atomic<std::uint64_t> sequence_{0};
     bool winsockStarted_ = false;
+    std::atomic<bool> running_{false};
+    std::thread readerThread_;
+    std::mutex callbackMutex_;
+    std::function<void(const std::string&)> trackingCallback_;
 };
 
 } // namespace androidvr
