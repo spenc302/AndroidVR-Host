@@ -2,6 +2,8 @@ package com.androidvrhost.media
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.media.MediaCodecInfo
+import android.os.Build
 import android.view.Surface
 import java.nio.ByteBuffer
 
@@ -32,12 +34,11 @@ class H264SurfaceEncoder(
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfoCompat.COLOR_FORMAT_SURFACE)
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            setInteger(MediaFormat.KEY_BITRATE_MODE,
-                MediaCodecInfoCompat.BITRATE_MODE_LOW_LATENCY)
+            if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
         val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
@@ -106,7 +107,3 @@ class H264SurfaceEncoder(
     }
 }
 
-private object MediaCodecInfoCompat {
-    const val COLOR_FORMAT_SURFACE = 0x7F000789
-    const val BITRATE_MODE_LOW_LATENCY = 2
-}
