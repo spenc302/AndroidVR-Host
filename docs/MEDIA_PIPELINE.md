@@ -37,7 +37,7 @@ The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Na
 5. Tap Start stereo test stream or start the PC runtime bridge.
 6. On Quest tap Start immersive OpenXR. The client selects the USB tunnel for video and tracking when the tunnel is connected.
 
-The USB tunnel currently carries video and tracking, not the control handshake.
+The USB tunnel also carries a lightweight control handshake, ping/pong and OpenXR session status. Richer remote control commands remain future work.
 
 ## Packed-stereo convention
 
