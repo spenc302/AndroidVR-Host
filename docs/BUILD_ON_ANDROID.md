@@ -13,45 +13,21 @@ This project is intended to be editable and buildable from an Android device. Us
 
 ## Build the phone host
 
-Run the Gradle task:
+Run `:app:assembleDebug`.
 
-```text
-:app:assembleDebug
-```
-
-Expected APK:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
+Expected APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
 Install that APK on the RedMagic 8S Pro+.
 
 ## Build the Quest companion
 
-Run:
+Run `:quest-client:assembleDebug`.
 
-```text
-:quest-client:assembleDebug
-```
-
-Expected APK:
-
-```text
-quest-client/build/outputs/apk/debug/quest-client-debug.apk
-```
+Expected APK: `quest-client/build/outputs/apk/debug/quest-client-debug.apk`.
 
 Transfer and sideload the Quest APK onto Quest 2. The companion Activity is still a diagnostic/control screen; it can probe the native OpenXR runtime, but it does not yet start an immersive session.
 
-## If Gradle sync fails
-
-- Confirm JDK 17 is selected.
-- Confirm Gradle 8.11.1 is selected.
-- Confirm Android SDK Platform 35 is installed.
-- Check that the IDE supports Android Gradle Plugin 8.9.2 and Kotlin 2.0.21.
-- Do not change SDK or plugin versions just to silence an error; capture the complete sync/build log first.
-
-## First connection test
+## First Wi-Fi connection test
 
 1. Connect phone and Quest to the same trusted Wi-Fi network.
 2. Open AndroidVR Host on the phone and choose **Wi-Fi**.
@@ -61,10 +37,21 @@ Transfer and sideload the Quest APK onto Quest 2. The companion Activity is stil
 6. Tap **Connect to AndroidVR Host**.
 7. Confirm both apps report an active control channel.
 
-The host starts control TCP 47777 and media TCP 47778. The media socket currently has no authentication and is not yet connected to a live encoder feed. The control protocol is also unauthenticated and unencrypted. Use only a trusted private network and do not expose either port to the public internet.
+The host starts control TCP 47777 and media TCP 47778. The media socket is not yet connected to a Quest OpenXR renderer. The control protocol and media socket are unauthenticated and unencrypted; use only a trusted private network and do not expose either port publicly.
 
-## OpenXR and media diagnostics
+## First USB ADB probe
+
+1. Enable Developer Mode and USB debugging for Quest 2.
+2. Connect the Quest through the downstream USB-A port on the hub. The phone remains the USB host through the hub's built-in USB-C lead.
+3. Open AndroidVR Host and tap **Connect Quest over USB (ADB)**.
+4. Approve the Android USB access prompt on the phone.
+5. Approve the separate RSA debugging authorization prompt in the Quest.
+6. A successful probe reports the Quest model and `ANDROIDVR_USB_OK`.
+
+This confirms ADB USB access only. The persistent USB control/media tunnel is not implemented yet. If no ADB interface appears, check that the Quest is presenting its debugging interface and that the hub/cables support data in this exact host/device arrangement.
+
+## OpenXR diagnostics
 
 On Quest, open AndroidVR Client and tap **Probe Quest OpenXR Runtime**. A successful result should report that an OpenXR runtime instance was created and destroyed and should identify the HMD system. This diagnostic does not prove session creation, stereo rendering, or hand tracking. Record the complete status text and any build error before further changes.
 
-The codec adapters are not wired to a renderer yet. Do not expect the media port to display video until a phone-side stereo renderer feeds the encoder and the Quest has an OpenXR-backed output Surface.
+The codec pipeline is connected to the media server in source, but there is no phone-side stereo renderer feeding the encoder Surface and no Quest OpenXR output Surface yet. Do not expect live video at this stage.
