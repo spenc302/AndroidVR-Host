@@ -29,6 +29,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class QuestClientActivity : Activity() {
     private lateinit var addressInput: EditText
@@ -37,7 +38,7 @@ class QuestClientActivity : Activity() {
     @Volatile private var socket: Socket? = null
     @Volatile private var connected = false
     @Volatile private var mediaRunning = false
-    @Volatile private var mediaGeneration = 0L
+    private val mediaGeneration = AtomicLong(0L)
     @Volatile private var mediaClient: MediaTcpClient? = null
     @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
     @Volatile private var xrVideoSurface: Surface? = null
@@ -249,7 +250,7 @@ class QuestClientActivity : Activity() {
         }
         val client = MediaTcpClient()
         mediaClient = client
-        val generation = ++mediaGeneration
+        val generation = mediaGeneration.incrementAndGet()
         mediaRunning = true
         setStatus("Connecting to media preview at $host:$MEDIA_PORT…")
         mediaExecutor.execute {
@@ -269,7 +270,7 @@ class QuestClientActivity : Activity() {
                     active.renderAvailable()
                 }
             } catch (e: Exception) {
-                if (mediaRunning && generation == mediaGeneration) {
+                if (mediaRunning && generation == mediaGeneration.get()) {
                     setStatus("Media preview stopped: ${e.message ?: "connection error"}")
                 }
             } finally {
@@ -281,7 +282,7 @@ class QuestClientActivity : Activity() {
     }
 
     private fun stopMediaReceiver() {
-        mediaGeneration++
+        mediaGeneration.incrementAndGet()
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
