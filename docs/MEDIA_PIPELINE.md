@@ -6,6 +6,12 @@ The phone uses Android MediaCodec surface-input AVC/H.264. PhoneMediaPipeline dr
 
 StereoTestPatternRenderer uses EGL/GLES to draw a moving packed-stereo diagnostic chart into the encoder input Surface. Left and right halves use different patterns so eye order and stereo packing can be inspected. This is a synthetic source, not an application capture source.
 
+## Native phone screen mirroring
+
+The host can request Android MediaProjection consent and then capture the phone display into the same H.264 encoder. The capture runs in a dedicated foreground service with the required media-projection service type. The display is scaled to a bounded 1280x720 envelope while preserving its current aspect ratio. AVRM eye-layout value 1 marks this as mono content; the Quest renderer samples the full image into both eye swapchains. This is a 2D screen mirror, not stereoscopic rendering of an Android app's internal scene. Protected content and apps that block screen capture may appear blank or be unavailable, according to Android's capture rules.
+
+The user must approve the system screen-sharing prompt each time a new capture session is started. The user can stop it from AndroidVR Host or Android's screen-sharing controls.
+
 ## Intended application source
 
 A supported VR application executes on the phone. An OpenXR/OpenVR/Oculus API adapter in the phone's application environment will submit or expose the two eye images to the shared AndroidVR session service. The phone then captures the eye images and uses Android-native MediaCodec to encode them.
@@ -22,7 +28,7 @@ The Quest receives H.264 access units through either:
 - Wi-Fi TCP 47778 using the AVRM envelope; or
 - the ADB-forwarded AVUT tunnel on port 47877, where the AVUT video payload contains a complete AVRM packet.
 
-The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Native OpenXR GLES code updates that texture on the render thread and samples the left or right half into the corresponding OpenXR eye swapchain. A 2D SurfaceView preview remains available as a diagnostic mode.
+The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Native OpenXR GLES code updates that texture on the render thread. AVRM eye-layout 2 samples the left or right half into the corresponding OpenXR eye swapchain; eye-layout 1 samples the full mono image into both eyes. A 2D SurfaceView preview remains available as a diagnostic mode.
 
 The Quest OpenXR session is the headset presentation client. It is not the phone-side application compatibility runtime.
 
@@ -31,7 +37,7 @@ The Quest OpenXR session is the headset presentation client. It is not the phone
 1. Build and install both APKs.
 2. Connect phone and Quest to the same trusted Wi-Fi network.
 3. On the phone choose Wi-Fi and tap Start selected transport. This starts control 47777, media 47778 and tracking 47779.
-4. Tap Start stereo test stream for the synthetic source.
+4. Choose Mirror phone screen to Quest for user-consented 2D phone mirroring, or Start stereo test stream for the synthetic stereo source.
 5. On Quest enter the phone's local IP and tap Connect video preview (2D) for fallback or Start immersive OpenXR for stereo presentation.
 
 ## USB bring-up
@@ -40,7 +46,7 @@ The Quest OpenXR session is the headset presentation client. It is not the phone
 2. Connect the phone as USB host with the agreed adapter/cable topology.
 3. Enable Quest Developer Mode and USB debugging; approve both permission prompts.
 4. Tap Connect Quest over USB (ADB) on the phone and wait for the tunnel-connected status.
-5. Tap Start stereo test stream.
+5. Choose Mirror phone screen to Quest for 2D mirroring, or Start stereo test stream for the synthetic stereo source.
 6. On Quest tap Start immersive OpenXR. The client selects the USB tunnel for video and tracking when the tunnel is connected.
 
 The USB tunnel also carries a lightweight control handshake, ping/pong and OpenXR session status. Richer remote control commands remain future work.
@@ -54,6 +60,7 @@ One H.264 frame contains both eyes side-by-side: total encoded width is twice th
 - Integrate application launch/lifecycle with the phone-side compatibility environment.
 - Extend the new loopback IPC service with view configuration, action state, haptics and session timing.
 - Implement the OpenXR runtime adapter, followed by OpenVR and Oculus PC API adapters.
+- Implement a native phone-side OpenXR runtime and true per-eye image submission; MediaProjection only supplies mono 2D screen content.
 - Transfer real application eye images into the phone capture/encode path with explicit synchronization and bounded buffering.
 - Add clock synchronization, timestamp conversion, keyframe requests and bounded stale-frame dropping.
 - Measure frame pacing, dropped frames, decode delay and motion-to-photon latency.
