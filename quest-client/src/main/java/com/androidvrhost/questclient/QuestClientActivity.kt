@@ -322,18 +322,20 @@ class QuestClientActivity : Activity() {
             var decoder: H264SurfaceDecoder? = null
             try {
                 client.readLoop(host, MEDIA_PORT) { frame ->
-                    val active = decoder ?: H264SurfaceDecoder(
-                        frame.width, frame.height, surface
-                    ).also {
-                        it.start()
-                        decoder = it
-                        xrDecoder = it
+                    synchronized(this@QuestClientActivity) {
+                        val active = decoder ?: H264SurfaceDecoder(
+                            frame.width, frame.height, surface
+                        ).also {
+                            it.start()
+                            decoder = it
+                            xrDecoder = it
+                        }
+                        if (!active.queueAccessUnit(frame)) {
+                            Thread.sleep(2)
+                            active.queueAccessUnit(frame)
+                        }
+                        active.renderAvailable()
                     }
-                    if (!active.queueAccessUnit(frame)) {
-                        Thread.sleep(2)
-                        active.queueAccessUnit(frame)
-                    }
-                    active.renderAvailable()
                 }
             } catch (error: Exception) {
                 if (mediaRunning) setStatus("Immersive media receiver: ${error.message ?: "disconnected"}")
@@ -377,7 +379,7 @@ class QuestClientActivity : Activity() {
     }
 
     fun onNativeTrackingSample(json: String) {
-        usbTunnelServer?.sendTracking(json)
+        if (usbTunnelConnected) usbTunnelServer?.sendTracking(json)
     }
 
     fun onNativeStatus(message: String) {
