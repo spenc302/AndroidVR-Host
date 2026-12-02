@@ -18,6 +18,8 @@ The phone responds with pc_runtime_ready. The socket then carries complete AVRM 
 
 Quest tracking arrives at the phone over Wi-Fi TCP 47779 or the ADB USB tunnel. When a PC bridge client is connected, the phone forwards each tracking sample back over the PC ingress socket using a 12-byte AVTR envelope (magic AVTR, version 1, channel 3, reserved 2 bytes, payload length 4 bytes, UTF-8 JSON). The Windows AvrmClient reader thread delivers these samples through its tracking callback so the runtime adapter can map them to PC runtime input actions.
 
+The phone also sends AVTR channel 4 control JSON, including request_keyframe when a Quest media receiver connects. The PC AvrmClient exposes a separate control callback; a runtime adapter should respond by requesting a fresh sync frame from its encoder.
+
 ## Windows transport client
 
 The pc-host folder contains:
