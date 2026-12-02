@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(androidvr_pc_transport LANGUAGES CXX)
 
+option(ANDROIDVR_BUILD_TESTS "Build PC protocol/parser unit tests" OFF)
+
 option(ANDROIDVR_ENABLE_MEDIA_FOUNDATION "Build the Windows Media Foundation encoder" ON)
 option(ANDROIDVR_ENABLE_OPENVR "Build the optional SteamVR mirror capture module" OFF)
 set(ANDROIDVR_OPENVR_SDK_ROOT "" CACHE PATH "Root of the Valve OpenVR SDK")
@@ -97,4 +99,12 @@ if(ANDROIDVR_ENABLE_OCULUS_PC)
     target_compile_definitions(androidvr_oculus_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_oculus_capture
         PUBLIC "${ANDROIDVR_OCULUS_LIBRARY}" d3d11 dxgi)
+endif()
+
+if(ANDROIDVR_BUILD_TESTS)
+    enable_testing()
+    add_executable(androidvr_tracking_tests tests/TrackingSampleTests.cpp)
+    target_compile_features(androidvr_tracking_tests PRIVATE cxx_std_17)
+    target_link_libraries(androidvr_tracking_tests PRIVATE androidvr_tracking)
+    add_test(NAME androidvr_tracking_tests COMMAND androidvr_tracking_tests)
 endif()
