@@ -495,7 +495,7 @@ class MainActivity : Activity() {
             } else if (mediaServer?.isRunning == false) mediaServer?.start()
             trackingServer?.stop()
             trackingServer = TrackingTcpServer(
-                onSample = { sample ->  }
+                onSample = { _ -> }
             ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
