@@ -275,10 +275,12 @@ bool MediaFoundationH264Encoder::drainOutput(
         DWORD status = 0;
         hr = transform_->ProcessOutput(0, 1, &data, &status);
         if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT) {
+            if (data.pSample && data.pSample != sample.Get()) data.pSample->Release();
             if (data.pEvents) data.pEvents->Release();
             break;
         }
         if (FAILED(hr)) {
+            if (data.pSample && data.pSample != sample.Get()) data.pSample->Release();
             if (data.pEvents) data.pEvents->Release();
             setError(error, "Media Foundation H.264 output failed");
             return false;
