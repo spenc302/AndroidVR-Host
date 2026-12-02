@@ -1,0 +1,42 @@
+# PC runtime bridge
+
+The Android phone exposes a generic H.264 frame ingress so a Windows runtime adapter can feed the same Quest video pipeline regardless of which PC VR API the game uses.
+
+## Phone ingress
+
+The phone listens on TCP 47780 after the user taps Start PC runtime bridge. The PC client first sends a UTF-8 JSON line:
+
+- type: pc_runtime_hello
+- protocol_major: 1
+- backend: openxr, openvr or oculus_pc
+- codec: h264
+- eye_layout: packed_sbs
+
+The phone responds with pc_runtime_ready. The socket then carries complete AVRM packets. The phone validates the envelope and stereo metadata, then forwards access units to the Quest through Wi-Fi media TCP 47778 and/or the ADB USB tunnel.
+
+## Windows transport client
+
+The pc-host folder contains:
+- AvrmClient: cross-platform TCP connection, handshake and AVRM H.264 packet sender.
+- RuntimeCaptureAdapter: interface that a runtime-specific capture implementation must provide.
+- CMake project for the transport library.
+
+The runtime adapter is responsible for obtaining the game's stereo compositor output, converting it to packed side-by-side stereo, encoding H.264 and calling AvrmClient::sendFrame for each access unit. Codec configuration must be sent before dependent frames; keyframe and codec-config flags must be set correctly.
+
+## Runtime APIs
+
+The phone ingress accepts three backend identifiers, but this does not mean their capture adapters are complete:
+
+- OpenXR: needs a Windows runtime capture/API-layer integration that can access the application's stereo swapchain images.
+- OpenVR/SteamVR: needs a Windows OpenVR compositor/mirror-texture capture implementation.
+- Oculus PC: needs the Oculus PC SDK compositor mirror-texture capture implementation.
+
+These adapters require their respective Windows SDK/runtime dependencies and need to be developed and verified on a Windows PC. The Android Quest client remains an OpenXR client; it cannot replace the PC-side OpenVR or Oculus PC runtime.
+
+## Current limits
+
+- No SDK-specific capture adapter is implemented.
+- No PC H.264 encoder implementation is included; the adapter must provide encoded access units.
+- The phone ingress is one-client-at-a-time and uses unauthenticated TCP.
+- Frame clock synchronization, color-space negotiation, keyframe recovery and latency control are not implemented.
+- Do not expose TCP 47780 to the public internet.
