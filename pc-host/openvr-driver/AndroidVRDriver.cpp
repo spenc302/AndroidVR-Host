@@ -224,7 +224,8 @@ public:
         if (!input) return;
         input->UpdateScalarComponent(trigger_, value.trigger, 0.0);
         input->UpdateScalarComponent(grip_, value.squeeze, 0.0);
-        input->UpdateScalarComponent(stickX_, value.stickX, 0.0);\n        input->UpdateScalarComponent(stickY_, value.stickY, 0.0);
+        input->UpdateScalarComponent(stickX_, value.stickX, 0.0);
+        input->UpdateScalarComponent(stickY_, value.stickY, 0.0);
         input->UpdateBooleanComponent(triggerClick_, value.trigger > 0.5f, 0.0);
         input->UpdateBooleanComponent(gripClick_, value.squeeze > 0.5f, 0.0);
         input->UpdateBooleanComponent(primary_, value.primary, 0.0);
