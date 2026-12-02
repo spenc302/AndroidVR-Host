@@ -354,7 +354,8 @@ void syncControllerActions(XrSession session, const ControllerActions& input) {
 std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpace, XrTime time,
                          PFN_xrLocateHandJointsEXT locateHands,
                          XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker,
-                         const ControllerActions& controllers) {
+                         const ControllerActions& controllers,
+                         const std::vector<XrView>& locatedViews) {
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
     std::ostringstream out;
@@ -367,7 +368,22 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
     appendVector(out, head.pose.position);
     out << ",\"orientation\":";
     appendQuaternion(out, head.pose.orientation);
-    out << "},\"hands\":{";
+    out << "},\"view_configuration\":{\"view_count\":" << locatedViews.size()
+        << ",\"views\":[";
+    for (size_t viewIndex = 0; viewIndex < locatedViews.size(); ++viewIndex) {
+        if (viewIndex) out << ",";
+        const auto& view = locatedViews[viewIndex];
+        out << "{\"fov\":{\"left\":" << finiteOrZero(view.fov.angleLeft)
+            << ",\"right\":" << finiteOrZero(view.fov.angleRight)
+            << ",\"up\":" << finiteOrZero(view.fov.angleUp)
+            << ",\"down\":" << finiteOrZero(view.fov.angleDown)
+            << "},\"position\":";
+        appendVector(out, view.pose.position);
+        out << ",\"orientation\":";
+        appendQuaternion(out, view.pose.orientation);
+        out << "}";
+    }
+    out << "]},\"hands\":{";
 
     const char* names[] = {"left", "right"};
     XrHandTrackerEXT trackers[] = {leftTracker, rightTracker};
@@ -961,7 +977,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             now - lastTrackingSend >= std::chrono::milliseconds(33)) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
-                controllerActions);
+                controllerActions, views);
             const std::string line = sample + "\n";
             if (trackingFd >= 0) {
                 const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
