@@ -1,109 +1,86 @@
-# Android-hosted PCVR runtime plan
+# Android-hosted VR application runtime
 
 ## Goal
 
-Run supported Windows PCVR applications on the Android phone and present them on Quest 2. The user should not need access to a desktop PC to play. A desktop PC is not part of the product's runtime architecture.
+Run supported VR applications on the Android phone and present them on Quest 2. The phone is the compute host; Quest is the headset and input endpoint. No desktop PC participates in the runtime.
 
 ## Runtime flow
 
 ```text
-Windows VR game/application
-        |
-        v
-Wine / Winlator + Box64/Box86 + graphics translation
-        |
-        v
-API compatibility bridge loaded inside that environment
-(OpenXR first; OpenVR and Oculus PC API adapters share the same service)
-        |
-        v
-AndroidVR XR session service on the phone
-   |                 ^
-   | eye images      | Quest tracking/actions/haptics
-   v                 |
-Android GPU capture + MediaCodec
-        |
-        v
-Wi-Fi or phone-host USB/ADB
-        |
-        v
+Application on phone
+  |-- Android-native application path
+  |-- supported Windows application through existing Wine/Winlator environment
+  v
+OpenXR / OpenVR / Oculus PC API compatibility adapter
+  v
+Shared AndroidVR XR session service on phone
+  |  ^ Quest tracking, actions and haptics
+  |  |
+  v  |
+Phone GPU eye-image capture + Android MediaCodec
+  |
+  v
+Wi-Fi or phone-host USB transport
+  |
+  v
 Quest companion -> Quest OpenXR compositor -> displays
 ```
 
-## What is already present
+The Windows compatibility environment is an optional execution layer on the phone for supported Windows applications. It is not a remote PC and does not imply that all PCVR titles will work.
+
+## Existing foundations
 
 - Quest native OpenXR client source: immersive session, stereo swapchains, decoder texture sampling, head/controller/hand tracking.
 - Android host transport source: Wi-Fi and phone-host ADB USB tunnel.
 - Android MediaCodec stereo test encoder and synthetic chart.
 - AVRM video and AVUT USB framing foundations.
 
-These are useful foundations, but they do not yet run a PCVR game on Android.
+These components are source-level foundations and have not been end-to-end verified.
 
-## Missing core layers
+## Missing implementation
 
-### 1. Compatibility environment integration
+### 1. Application execution integration
 
-- Identify the actual Winlator/Wine/Box64 environment and ABI variants the project will target.
-- Define how the AndroidVR host launches an installed game inside that environment.
-- Define per-game runtime selection, environment variables, library paths and graphics translation configuration.
-- Integrate with the existing Winlator/Wine environment as a separate compatibility layer. Do not duplicate or replace that environment inside this repository; define a clean integration boundary.
+- Define a supported launch interface for Android-native applications and the existing phone-side Wine/Winlator environment.
+- Define game/application lifecycle, environment selection and per-application configuration.
+- Keep Winlator itself as a separate integration dependency; do not duplicate its Wine/Box64 implementation in this repository.
 
-### 2. Common XR session service
+### 2. Shared XR session service
 
-- Own headset identity, view configuration, refresh rate, predicted display time and session lifecycle.
-- Maintain the latest Quest head/controller/hand samples.
-- Expose a local IPC contract to API bridges loaded by Wine.
-- Route game haptics and recenter/session commands back to Quest.
-- Handle disconnects, invalid poses and clock conversion.
+- Own session lifecycle, headset identity, view configuration, refresh rate and predicted display time.
+- Maintain timestamped Quest head/controller/hand samples and validity.
+- Expose a local-only IPC contract to compatibility adapters running in another process.
+- Route haptics, recenter and session commands to Quest.
+- Define coordinate transforms, clock conversion, disconnect handling and stale-sample policy.
 
-### 3. API compatibility bridges — designed together from the beginning
+### 3. API adapters
 
-Create the common adapter contract and scaffold all three API families together. OpenXR is the first end-to-end implementation target because it gives us a standards-based vertical slice, but OpenVR and Oculus PC must not be designed as unrelated later add-ons.
+Design all three adapters against the same service and implement incrementally:
+- OpenXR runtime discovery/negotiation, system/view queries, frame timing, spaces, actions, swapchains and frame submission.
+- OpenVR device/pose/input/compositor/haptic subset.
+- Oculus PC API compatibility subset.
 
-#### OpenXR bridge — first vertical slice
+These adapters execute on the phone in the relevant application environment. They must not depend on SteamVR, Oculus PC runtime, a remote Windows PC or PC-side capture software.
 
-- Provide a Windows-ABI-compatible OpenXR runtime interface that the OpenXR loader inside Wine can discover and load.
-- Implement the required loader/runtime negotiation and a deliberately scoped first feature set.
-- Provide virtual HMD views and Quest-derived poses/actions.
-- Receive submitted swapchain eye images and hand them to the Android capture pipeline.
-- Start with a narrow graphics path and explicit unsupported-feature errors; expand only after a working vertical slice.
+### 4. Real application frame path
 
-#### OpenVR adapter
+- Receive left/right eye images from the adapter or application graphics path.
+- Prefer GPU resource sharing; provide explicit synchronization and a bounded copy fallback.
+- Handle resolution/format changes and frame ownership.
+- Feed Android MediaCodec and the existing Quest transports.
 
-- Implement the subset of OpenVR interfaces required by the targeted games.
-- Map virtual devices, poses, input actions, compositor submissions and haptics onto the common session service.
-- Do not use a SteamVR driver or remote SteamVR installation as a dependency.
+## Technical decision gates
 
-#### Oculus PC API adapter
+- Confirm how the target Winlator/Wine build loads Windows-ABI runtime libraries and exposes Vulkan/graphics resources.
+- Choose the local IPC mechanism based on actual Android process and Wine integration constraints.
+- Evaluate whether an existing Android OpenXR runtime/service can be adapted or whether a purpose-built bridge is necessary.
+- Select a narrow first application/API feature set before claiming broad compatibility.
 
-- Implement a compatibility shim for the required Oculus PC API calls on top of the same session service.
-- Prioritize the API surface used by selected games; document unsupported calls.
-- Do not require the Oculus PC runtime or a PC installation.
-
-### 6. Real game image path
-
-- Capture both submitted eye images from the compatibility bridge.
-- Prefer GPU sharing between the game's translated graphics path and the Android-native encoder.
-- Provide a bounded copy/readback fallback, frame ownership rules and resolution-change handling.
-- Feed Android MediaCodec, then the existing Wi-Fi/USB Quest paths.
-
-## Research decisions before implementation
-
-- Whether to adapt Monado's Android runtime/service or implement a smaller purpose-built Windows-ABI bridge for Wine.
-- How Wine's OpenXR loader locates a runtime on Android and how the runtime library is loaded across ABI boundaries.
-- Which graphics API path Winlator exposes for the target games (Vulkan/DXVK/VKD3D/Turnip) and how eye images can be shared or copied.
-- Which first games/API features define the minimum viable compatibility target.
-
-Monado is an Android OpenXR runtime and a useful reference, but its default phone IMU support is not equivalent to Quest 6DoF tracking or a complete PCVR streaming host. See [Monado getting started](https://monado.freedesktop.org/getting-started.html) and [its Android IPC design](https://monado.pages.freedesktop.org/monado/ipc-design.html).
+Monado is a useful OpenXR reference and has Android support, but its documented built-in phone IMU path is primarily 3DoF; it does not automatically provide Quest-derived 6DoF or this phone-to-Quest presentation system. See [Monado's Android overview](https://monado.freedesktop.org/).
 
 ## Development constraints
 
-- Phone-only development remains the target workflow.
-- Use Colab for suitable source generation, portable builds and Windows-ABI cross-compilation where dependencies permit.
-- Do not run GitHub Actions or builds unless explicitly requested.
-- Do not make a Windows PC, SteamVR, Windows Media Foundation or an Oculus PC runtime a required component.
-- Develop Wi-Fi and USB in parallel. Phone is USB host; Quest is downstream USB device.
-
-## Explicit non-goal
-
-A Windows PC streaming host that captures SteamVR/Oculus/OpenXR output and sends it to the phone is not the product goal. The old `pc-host/` folder is retained only as a clearly separated historical experiment.
+- Phone-only development is the target workflow.
+- Use Colab only for suitable portable or cross-compilation tasks; it cannot verify phone/Quest hardware.
+- Do not run builds, tests or GitHub Actions unless explicitly requested.
+- Develop USB and Wi-Fi in parallel. Phone is USB host; Quest is downstream USB device.

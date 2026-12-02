@@ -2,77 +2,64 @@
 
 ## Product goal
 
-Run supported PCVR applications on the Android phone and use the Quest 2 as the headset. A desktop Windows PC is not part of the intended runtime path.
-
-The phone is the compute host. The Quest is the display, tracking and input endpoint. Develop USB and Wi-Fi together; the phone remains USB host and the Quest remains the downstream USB device.
+Run supported VR applications on the Android phone and use Quest 2 as the headset. The phone is the compute host; Quest is the stereo display, tracking and input endpoint. A desktop PC is not part of the product runtime.
 
 ## Device roles
 
-### Android phone — game and runtime host
+### Android phone — application and XR host
 
-- Runs the selected compatibility environment for supported Windows applications.
+- Runs Android-native host services and supported application execution environments.
+- Integrates with the existing Wine/Winlator environment for selected Windows applications; it does not duplicate that project.
 - Hosts the shared AndroidVR XR session service.
-- Provides OpenXR, OpenVR and Oculus PC API compatibility bridges to applications running inside the compatibility environment.
-- Receives Quest tracking and input.
-- Obtains stereo eye images from the running application, encodes them with Android-native media facilities and sends them to Quest.
+- Runs OpenXR, OpenVR and Oculus PC API compatibility adapters for supported applications.
+- Receives Quest tracking and input, provides application-facing poses/actions, captures eye images and encodes them using Android-native media APIs.
 
 ### Meta Quest — headset client
 
 - Runs the AndroidVR companion as a native Quest application.
-- Uses the Quest's own OpenXR runtime for its local display/compositor session.
+- Uses the Quest's own OpenXR runtime for local display/compositor presentation.
 - Presents received left/right eye images.
 - Samples head pose, controllers and supported hand joints.
-- Sends tracking and input back to the phone.
+- Sends tracking/input to the phone and receives haptic/session commands.
 
-The Quest OpenXR loader/runtime integration is for the headset client. It does not provide the phone with a Windows PCVR runtime.
+The Quest's native OpenXR runtime is responsible for the physical headset. It is not the phone's application compatibility runtime.
 
-## PC application compatibility on Android
+## Application compatibility on Android
 
-The target is supported Windows PCVR software running on the phone through an Android compatibility environment (for example, Wine/Winlator with Box64/Box86 and a suitable graphics translation path).
+Selected Windows PCVR applications may be run on the phone through its existing Wine/Winlator environment, subject to CPU translation, Windows API coverage, graphics translation, GPU driver capability, memory and per-application requirements. This is a target, not a guarantee of universal game support.
 
-This is a substantial compatibility project, not a guaranteed ability to run every PC game. CPU instruction translation, Windows API coverage, graphics translation, GPU driver capabilities, memory use and individual game protections/requirements all affect compatibility.
+## Shared XR session design
 
-## Shared XR runtime design
+Build one session service with API-specific adapters:
+1. OpenXR compatibility adapter.
+2. OpenVR compatibility adapter.
+3. Oculus PC API compatibility adapter.
 
-Do not build three separate streaming products. Build one AndroidVR session service and expose it through API-specific adapters:
-
-1. **OpenXR compatibility bridge** — first priority. Presents a virtual HMD and controllers to an OpenXR application running inside the phone's compatibility environment; obtains poses/actions from Quest and routes submitted eye images to the phone capture/encode pipeline.
-2. **OpenVR compatibility bridge** — maps the OpenVR device, pose, action and compositor concepts onto the same session service.
-3. **Oculus PC API compatibility bridge** — maps the supported Oculus PC API surface onto the same service. This is a compatibility shim, not an Oculus runtime or an Oculus PC installation.
-
-All three adapter boundaries are designed from the beginning and share the same session, tracking, input, timing and frame-submission contracts. OpenXR is the first complete vertical slice, while OpenVR and Oculus PC API compatibility are scaffolded against the same common service rather than postponed as unrelated designs.
-
-The bridges must execute where the game can load them (inside the phone's compatibility environment). They must not depend on a remote Windows PC, SteamVR installation, Windows Media Foundation, or a physical PC headset.
-
-Monado is a possible source of OpenXR runtime/service ideas and should be evaluated before implementing a new runtime from scratch. Its Android runtime is real, but its documented built-in smartphone tracking path is primarily 3DoF; Quest-supplied 6DoF tracking and external headset presentation still need integration. See [Monado's requirements](https://monado.freedesktop.org/getting-started.html).
+All adapters share session lifecycle, views, predicted timing, tracking, input, haptics, frame submission and transport. They must run in the phone's application environment and communicate with the Android host through a local-only IPC boundary. They must not require a remote PC, SteamVR installation or Oculus PC runtime.
 
 ## Rendering and media
 
-1. The game renders separate left/right eye images through its VR API.
-2. The compatibility bridge exposes submitted eye images to a common capture path. Prefer GPU resource sharing; use a controlled copy/readback fallback when sharing is unavailable.
-3. Android-native MediaCodec encodes stereo frames.
-4. Wi-Fi or USB carries frames to Quest.
-5. Quest decodes and presents the two eyes through its native OpenXR compositor.
+1. The application renders or submits separate left/right eye images through its supported VR API.
+2. The adapter transfers submitted images into the shared capture path, preferring GPU resource sharing and using a bounded synchronized copy fallback when needed.
+3. Android MediaCodec encodes stereo frames.
+4. Wi-Fi or USB transports frames to Quest.
+5. Quest decodes and presents the eyes through its native OpenXR compositor.
 
-The synthetic stereo chart remains a diagnostic source. It is not the real-game capture path.
+The synthetic stereo chart remains a diagnostic source only. It is not a real application capture path.
 
 ## Tracking and input loop
 
-Quest -> phone: head pose, controller pose/buttons/triggers/sticks, hand joints and timestamps.
+Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints and tracking validity.
 
-Phone -> game: the active API adapter answers pose, view, action and input queries using the latest valid Quest sample and predicted display timing. Coordinate transforms, clock synchronization, prediction and stale-sample handling are required before precision use.
+Phone -> application: the active API adapter answers view, pose and action queries using the latest valid Quest sample and predicted display timing. Coordinate transforms, clock synchronization, prediction and stale-sample handling are required.
 
-Haptic events from the game must travel in the reverse direction to Quest.
+Application -> Quest: haptic events, recenter and supported session commands.
 
 ## Transport
 
-Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths, and transport selection must not change device roles.
+Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths. Transport selection must not change device roles.
 
-The existing ADB USB tunnel is phone-hosted and full-duplex. Its physical hub/power behavior still requires verification.
-
-## Legacy PC experiment
-
-`pc-host/`, the Windows SteamVR driver and PC runtime capture code are retained as an isolated experiment only. They are not dependencies, milestones or the intended way to run games. Do not add new product features to that path unless the user explicitly changes the goal.
+The existing ADB USB tunnel is phone-hosted and full-duplex. Physical hub power and data behavior remain unverified.
 
 ## Performance and security
 
