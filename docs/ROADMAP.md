@@ -39,10 +39,13 @@
 - [x] Add phone-side surface-input H.264 encoder adapter
 - [x] Add Quest-side H.264 decoder adapter with caller-supplied output Surface
 - [x] Wire encoder draining and encoded access units into the phone media server
-- [ ] Create a phone-side stereo test scene/compositor that draws into the encoder Surface
-- [ ] Connect Quest media receiver and decoder to an OpenXR-owned output Surface
-- [ ] Implement stereo swapchains and immersive presentation
-- [ ] Measure frame pairing, dropped frames and end-to-end latency
+- [x] Add a GLES packed-stereo test chart as an encoder input source
+- [x] Add Quest media TCP receiver and H.264 SurfaceView preview path
+- [x] Cache codec configuration so late media clients can initialize decoding
+- [ ] Compile and test the complete Wi-Fi test-video path on both devices
+- [ ] Replace the test chart with a real PC/game frame source and stereo compositor
+- [ ] Connect decoded images to an OpenXR-owned output Surface and stereo swapchains
+- [ ] Measure frame pacing, dropped frames and end-to-end latency
 
 ## v0.5 — Tracking and hand input
 - [x] Define tracking sample and coordinate-space requirements
