@@ -3,8 +3,8 @@ package com.androidvrhost.questclient
 import android.content.Context
 
 /**
- * Native OpenXR loader/runtime diagnostic.
- * This does not create an OpenXR session or render stereo frames yet.
+ * Native OpenXR runtime diagnostic. Creates and destroys an instance and
+ * verifies HMD system/view configuration discovery; it does not start a session.
  */
 object OpenXrProbe {
     init {
