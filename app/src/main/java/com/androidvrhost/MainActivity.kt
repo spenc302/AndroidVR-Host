@@ -193,7 +193,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(text("AndroidVR Host", 28f, true))
-        page.addView(text("Phone-powered VR host · v0.5.0", 14f).apply {
+        page.addView(text("Phone-powered VR host · v0.6.0", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
