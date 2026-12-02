@@ -33,9 +33,9 @@ Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive Op
 1. Connect phone and Quest to the same trusted Wi-Fi network.
 2. On phone choose Wi-Fi and tap Start selected transport.
 3. Note the phone IP and confirm ports 47777, 47778 and 47779 are listening.
-4. Tap Start stereo test stream.
-5. On Quest enter the phone IP.
-6. Use Connect video preview (2D) for the diagnostic preview or Start immersive OpenXR for stereo presentation.
+4. Tap Start stereo test stream for the synthetic source, or Start PC runtime bridge for incoming PC H.264.
+5. A PC runtime client connects to phone TCP 47780; the phone forwards its frames to Quest.
+6. On Quest enter the phone IP and use Connect video preview (2D) or Start immersive OpenXR.
 
 ## USB bring-up
 
@@ -45,9 +45,13 @@ Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive Op
 4. On phone tap Connect Quest over USB (ADB).
 5. Approve Android USB access on the phone and Allow USB debugging on Quest.
 6. Wait for ADB authentication and the forwarded tunnel connection.
-7. Tap Start stereo test stream on phone and Start immersive OpenXR on Quest.
+7. Tap Start stereo test stream or start the PC runtime bridge, then Start immersive OpenXR on Quest.
 
 The ADB private key is stored in the phone app's private files directory. Only authorize a trusted phone.
+
+## PC runtime bridge
+
+The pc-host folder contains a C++ AVRM transport client and a runtime capture adapter interface. The phone accepts OpenXR, OpenVR or Oculus-PC backend identifiers on TCP 47780. The actual SDK-specific runtime capture adapters still need implementation on Windows.
 
 ## Source-only status
 
