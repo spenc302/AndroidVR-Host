@@ -53,3 +53,15 @@ A later hardware-specific encoder can replace Media Foundation without changing 
 ## Current implementation boundary
 
 The transport client and adapter interface exist. The bounded owned-frame queue is now added. Runtime-specific capture, Windows graphics copies, Media Foundation encoding, runtime input injection, authentication, audio, adaptive bitrate, and clock synchronization remain separate implementation tasks. No build or hardware test has been run as part of this source work.
+
+
+## Essential SteamVR virtual-device layer
+
+A capture-only sidecar is not enough when the PC has no headset connected. The PC runtime must first expose a virtual HMD and controllers so VR applications can start and receive Quest tracking. The intended common PC path is a SteamVR driver that registers:
+- a virtual HMD and left/right controller devices through IServerTrackedDeviceProvider;
+- head/controller poses and controller input through IVRServerDriverHost and IVRDriverInput;
+- a virtual display redirect implementing IVRVirtualDisplay, which receives the final composited backbuffer.
+
+The SteamVR driver manifest and package groundwork are in pc-host/openvr-driver. The driver DLL, pose/input implementation and final-backbuffer sender are not implemented yet.
+
+OpenXR applications can use this route when SteamVR is selected as their active OpenXR runtime. This is not the same as supporting every native OpenXR runtime. Native Oculus PC applications still need a distinct Oculus runtime/device integration; the mirror readback helper only accepts an existing application-owned session.
