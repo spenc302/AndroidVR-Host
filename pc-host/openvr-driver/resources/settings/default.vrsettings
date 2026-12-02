@@ -6,6 +6,7 @@
     "renderWidth": 1832,
     "renderHeight": 1920,
     "refreshRate": 72,
+    "bitrateBps": 24000000,
     "phoneAddress": "192.168.1.2"
   }
 }
