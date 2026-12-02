@@ -11,8 +11,8 @@ import java.util.UUID
 
 /**
  * App-private Android-native session coordinator.
- * This first Binder slice owns lifecycle and latest tracking state; it is not yet
- * a complete OpenXR runtime, graphics compositor or frame-submission implementation.
+ * This exposes normalized session data to same-package adapters; it is not itself
+ * a Khronos OpenXR runtime, loader target, or graphics compositor.
  */
 class RuntimeSessionService : Service() {
     private val lock = Any()
@@ -28,11 +28,12 @@ class RuntimeSessionService : Service() {
 
     private val binder = object : IRuntimeSession.Stub() {
         override fun getProtocolInfo(): String = JSONObject()
-            .put("name", "AndroidVR Host Runtime Service")
+            .put("name", "AndroidVR Host Runtime Session")
             .put("protocol_major", 1)
-            .put("protocol_minor", 1)
+            .put("protocol_minor", 2)
             .put("transport", "android-binder-aidl")
             .put("scope", "same-application")
+            .put("openxr_runtime", false)
             .toString()
 
         override fun getStatusJson(): String = synchronized(lock) {
@@ -54,8 +55,9 @@ class RuntimeSessionService : Service() {
                     .put("application_lifecycle", true)
                     .put("latest_tracking_sample", true)
                     .put("quest_view_configuration_samples", true)
-                    .put("view_configuration", false)
-                    .put("action_state_mapping", false)
+                    .put("view_configuration_access", true)
+                    .put("action_state_mapping", true)
+                    .put("freshness_checked_tracking_access", true)
                     .put("haptics", true)
                     .put("eye_frame_submission", false))
                 .toString()
@@ -63,18 +65,68 @@ class RuntimeSessionService : Service() {
 
         override fun getLatestTrackingJson(): String = synchronized(lock) {
             val stored = latestTrackingJson ?: return@synchronized ""
-            val sample = JSONObject(stored)
-            val offset = questMinusHostOffsetNs
-            if (offset != null) {
-                sample.put("host_time_ns", sample.optLong("time_ns") - offset)
-                sample.put("clock_offset_ns", offset)
+            withClockMetadataLocked(JSONObject(stored)).toString()
+        }
+
+        override fun getTrackingFrameJson(maxAgeMs: Long): String = synchronized(lock) {
+            val sample = freshTrackingSampleLocked(maxAgeMs) ?: return@synchronized ""
+            withClockMetadataLocked(sample).toString()
+        }
+
+        override fun getViewConfigurationJson(maxAgeMs: Long): String = synchronized(lock) {
+            val sample = freshTrackingSampleLocked(maxAgeMs) ?: return@synchronized ""
+            val configuration = sample.optJSONObject("view_configuration")
+                ?: return@synchronized ""
+            val result = JSONObject(configuration.toString())
+                .put("sample_time_ns", sample.optLong("time_ns"))
+                .put("time_source", sample.optString("time_source"))
+                .put("coordinate_space", sample.optJSONObject("coordinate_space"))
+            questMinusHostOffsetNs?.let { offset ->
+                result.put("host_time_ns", sample.optLong("time_ns") - offset)
+                result.put("clock_offset_ns", offset)
             }
-            sample.toString()
+            result.toString()
+        }
+
+        override fun getActionStateJson(maxAgeMs: Long): String = synchronized(lock) {
+            val sample = freshTrackingSampleLocked(maxAgeMs) ?: return@synchronized ""
+            val controllers = sample.optJSONObject("controllers")
+                ?: return@synchronized ""
+            val actions = JSONObject()
+            for (hand in arrayOf("left", "right")) {
+                val controller = controllers.optJSONObject(hand) ?: return@synchronized ""
+                val handState = JSONObject()
+                    .put("pose_valid", controller.optBoolean("pose_valid", false))
+                    .put("grip_pose", JSONObject()
+                        .put("position", copyArray(controller.optJSONArray("position")))
+                        .put("orientation", copyArray(controller.optJSONArray("orientation"))))
+                    .put("trigger", controller.optDouble("trigger", 0.0).coerceIn(0.0, 1.0))
+                    .put("squeeze", controller.optDouble("squeeze", 0.0).coerceIn(0.0, 1.0))
+                    .put("thumbstick", copyArray(controller.optJSONArray("stick")))
+                    .put("primary", controller.optBoolean("primary", false))
+                    .put("secondary", controller.optBoolean("secondary", false))
+                    .put("menu", controller.optBoolean("menu", false))
+                    .put("stick_click", controller.optBoolean("stick_click", false))
+                actions.put(hand, handState)
+            }
+            val result = JSONObject()
+                .put("type", "action_state")
+                .put("sample_time_ns", sample.optLong("time_ns"))
+                .put("time_source", sample.optString("time_source"))
+                .put("coordinate_space", sample.optJSONObject("coordinate_space"))
+                .put("actions", actions)
+            questMinusHostOffsetNs?.let { offset ->
+                result.put("host_time_ns", sample.optLong("time_ns") - offset)
+                result.put("clock_offset_ns", offset)
+            }
+            result.toString()
         }
 
         override fun updateTrackingSample(sampleJson: String) {
             val parsed = TrackingSampleValidator.parse(sampleJson)
             synchronized(lock) {
+                val previous = latestTrackingJson?.let { JSONObject(it).optLong("time_ns", -1L) } ?: -1L
+                require(parsed.optLong("time_ns") > previous) { "Tracking timestamps must increase" }
                 latestTrackingJson = parsed.toString()
                 latestTrackingAtMs = SystemClock.elapsedRealtime()
             }
@@ -126,6 +178,25 @@ class RuntimeSessionService : Service() {
             }
         }
     }
+
+    private fun freshTrackingSampleLocked(maxAgeMs: Long): JSONObject? {
+        require(maxAgeMs in 1L..1_000L) { "Tracking freshness window must be 1-1000 ms" }
+        val stored = latestTrackingJson ?: return null
+        val age = SystemClock.elapsedRealtime() - latestTrackingAtMs
+        if (age < 0L || age > maxAgeMs) return null
+        return JSONObject(stored)
+    }
+
+    private fun withClockMetadataLocked(sample: JSONObject): JSONObject {
+        questMinusHostOffsetNs?.let { offset ->
+            sample.put("host_time_ns", sample.optLong("time_ns") - offset)
+            sample.put("clock_offset_ns", offset)
+        }
+        return sample
+    }
+
+    private fun copyArray(source: JSONArray?): JSONArray =
+        if (source == null) JSONArray() else JSONArray(source.toString())
 
     override fun onBind(intent: Intent?): IBinder = binder
 
