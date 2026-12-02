@@ -592,7 +592,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             viewCount, &viewCount, viewConfigs.data());
     }
     if (!checkXr(result, "xrEnumerateViewConfigurationViews", env, activity, statusCallback) ||
-        viewCount < 2) {
+        viewCount != 2) {
         xrDestroySession(session); destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
     }
 
@@ -704,6 +704,25 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     GLint useVideoLoc = glGetUniformLocation(program, "uUseVideo");
     GLint timeLoc = glGetUniformLocation(program, "uTime");
 
+    if (!program || !framebuffer || !videoTexture || !vertexBuffer || positionLoc < 0) {
+        reportStatus(env, activity, statusCallback, "Could not initialize the OpenXR GLES video renderer.");
+        destroyControllerActions(controllerActions);
+        if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
+        if (rightTracker && destroyHandTracker) destroyHandTracker(rightTracker);
+        if (videoTexture) glDeleteTextures(1, &videoTexture);
+        if (vertexBuffer) glDeleteBuffers(1, &vertexBuffer);
+        if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
+        if (program) glDeleteProgram(program);
+        xrDestroySpace(viewSpace);
+        xrDestroySpace(localSpace);
+        destroySwapchains(swapchains);
+        xrDestroySession(session);
+        destroyEgl(egl);
+        xrDestroyInstance(instance);
+        finish();
+        return;
+    }
+
     jobject javaSurface = nullptr;
     if (createSurfaceCallback) {
         javaSurface = env->CallObjectMethod(activity, createSurfaceCallback,
@@ -760,12 +779,12 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
 
         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState frameState{XR_TYPE_FRAME_STATE};
-        syncControllerActions(session, controllerActions);
         result = xrWaitFrame(session, &waitInfo, &frameState);
         if (XR_FAILED(result)) break;
         XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
         result = xrBeginFrame(session, &beginInfo);
         if (XR_FAILED(result)) break;
+        syncControllerActions(session, controllerActions);
 
         uint32_t locatedCount = 0;
         XrViewState viewState{XR_TYPE_VIEW_STATE};
@@ -871,7 +890,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         xrEndFrame(session, &endInfo);
 
         const auto now = std::chrono::steady_clock::now();
-        if (trackingFd >= 0 && now - lastTrackingSend >= std::chrono::milliseconds(33)) {
+        if ((trackingFd >= 0 || trackingCallback) &&
+            now - lastTrackingSend >= std::chrono::milliseconds(33)) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions);
