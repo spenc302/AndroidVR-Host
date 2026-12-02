@@ -16,7 +16,8 @@ class PhoneMediaPipeline(
     private val bitRate: Int = 20_000_000,
     private val frameRate: Int = 72,
     private val onError: (String) -> Unit = {},
-    private val onEncodedAccessUnit: ((EncodedAccessUnit, Int, Int, Long) -> Unit)? = null,
+    private val onEncodedAccessUnit: ((EncodedAccessUnit, Int, Int, Long, Boolean) -> Unit)? = null,
+    private val packedStereo: Boolean = true,
     private val sendToWifi: () -> Boolean = { true }
 ) {
     @Volatile private var running = false
@@ -33,11 +34,11 @@ class PhoneMediaPipeline(
             frameRate = frameRate,
             onAccessUnit = { unit ->
                 if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                    if (sendToWifi()) mediaServer.sendCodecConfig(unit.bytes, width, height)
-                    onEncodedAccessUnit?.invoke(unit, width, height, 0L)
+                    if (sendToWifi()) mediaServer.sendCodecConfig(unit.bytes, width, height, packedStereo)
+                    onEncodedAccessUnit?.invoke(unit, width, height, 0L, packedStereo)
                 } else {
                     val frameId = frameIds.getAndIncrement()
-                    if (sendToWifi()) mediaServer.sendFrame(unit, width, height, frameId)
+                    if (sendToWifi()) mediaServer.sendFrame(unit, width, height, frameId, packedStereo)
                     onEncodedAccessUnit?.invoke(unit, width, height, frameId)
                 }
             },
@@ -47,7 +48,7 @@ class PhoneMediaPipeline(
                     if (sendToWifi()) mediaServer.sendCodecConfig(codecData, width, height)
                     onEncodedAccessUnit?.invoke(
                         EncodedAccessUnit(codecData, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG),
-                        width, height, 0L
+                        width, height, 0L, packedStereo
                     )
                 }
             }
