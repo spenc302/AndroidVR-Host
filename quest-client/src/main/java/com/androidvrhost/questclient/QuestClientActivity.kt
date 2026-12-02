@@ -41,6 +41,7 @@ class QuestClientActivity : Activity() {
     @Volatile private var xrVideoSurface: Surface? = null
     @Volatile private var xrDecoder: H264SurfaceDecoder? = null
     @Volatile private var usbTunnelConnected = false
+    @Volatile private var openXrSessionActive = false
     private var usbTunnelServer: UsbTunnelServer? = null
     private val xrFrameAvailable = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
@@ -54,7 +55,13 @@ class QuestClientActivity : Activity() {
             onVideoPacket = { packet -> handleUsbVideoPacket(packet) },
             onTracking = { message -> setStatus("USB tunnel received: $message") },
             onStatus = { message ->
+                val wasConnected = usbTunnelConnected
                 usbTunnelConnected = message.startsWith("ADB USB tunnel connected")
+                if (wasConnected && !usbTunnelConnected && openXrSessionActive) {
+                    runOnUiThread {
+                        if (!mediaRunning) xrVideoSurface?.let { startOpenXrMediaReceiver(it) }
+                    }
+                }
                 setStatus(message)
             }
         ).also { it.start() }
@@ -311,6 +318,7 @@ class QuestClientActivity : Activity() {
     /** Called from the OpenXR render thread while its EGL context is current. */
     @Synchronized
     fun onOpenXrVideoSurfaceCreated(textureId: Int): Surface {
+        openXrSessionActive = true
         try { xrDecoder?.stop() } catch (_: Exception) {}
         xrDecoder = null
         val texture = SurfaceTexture(textureId)
@@ -414,6 +422,7 @@ class QuestClientActivity : Activity() {
 
     /** Called after the native OpenXR thread has released its EGL context. */
     fun onOpenXrSessionStopped() {
+        openXrSessionActive = false
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
