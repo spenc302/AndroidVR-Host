@@ -643,6 +643,7 @@ class MainActivity : Activity() {
         val activeTransports = buildList {
             if (wifiServer?.isRunning == true) add("Wi-Fi")
             if (usbTunnelClient != null) add("USB")
+            if (pcFrameIngressServer?.isRunning == true) add("PC bridge")
         }.joinToString(" + ").ifBlank { session.transport?.toString() ?: "Not selected" }
         details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nPC source port: 47780\nUSB tunnel port: 47877\n" +
             "Transport: $activeTransports\nSession: ${session.state}\n\n$lastMessage"
