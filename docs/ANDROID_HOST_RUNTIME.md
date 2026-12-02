@@ -53,7 +53,7 @@ These components are source-level foundations and have not been end-to-end verif
 
 - Own session lifecycle, headset identity, view configuration, refresh rate and predicted display time.
 - Maintain timestamped Quest head/controller/hand samples and validity.
-- Implemented first slice: app-private Binder/AIDL service for application lifecycle state and validated Quest tracking, per-eye FOV and recommended swapchain-resolution samples. It also dispatches validated haptic requests through a Binder callback to the active Quest transport. It does not expose a loopback TCP port or pairing token.
+- Implemented first slice: app-private Binder/AIDL service for application lifecycle state and validated Quest-monotonic tracking with explicit LOCAL coordinate metadata, per-eye FOV and recommended swapchain-resolution samples. It also dispatches validated haptic requests through a Binder callback to the active Quest transport. It does not expose a loopback TCP port or pairing token.
 - Still required: full adapter-facing session methods, durable background-session policy, recenter and session commands to Quest.
 - Implemented foundation: four-timestamp NTP-style Quest/phone clock offset estimation over Wi-Fi and USB; tracking samples can be annotated with phone-clock time.
 - Still required: coordinate transforms, clock drift estimation, application-facing pose prediction, disconnect handling, stale-sample policy, view configuration and action-state mapping.
