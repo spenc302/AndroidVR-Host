@@ -13,6 +13,9 @@
 - [x] Protocol v1.0 hello/ack/session-ready handshake
 - [x] Heartbeat ping/pong
 - [x] USB device enumeration diagnostics
+- [x] Add Khronos Android OpenXR loader dependency and CMake/Prefab integration
+- [x] Add native loader initialization and runtime-extension diagnostic probe
+- [ ] Create OpenXR instance/session, stereo swapchains and frame loop
 - [ ] Compile both APKs and install on target devices
 - [ ] Verify real phone-to-Quest handshake
 - [ ] Add authenticated pairing and encrypted transport
@@ -35,7 +38,7 @@
 
 ## v0.5 — Tracking and hand input
 - [x] Define tracking sample and coordinate-space requirements
-- [ ] Native Quest OpenXR client and clock synchronization
+- [ ] Native Quest OpenXR session, frame loop and clock synchronization
 - [ ] Head pose and Touch controller streaming
 - [ ] Hand-joint tracking and validity/confidence handling
 - [ ] Feed tracking into phone-side renderer
