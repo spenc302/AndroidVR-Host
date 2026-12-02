@@ -14,6 +14,7 @@ class UsbTunnelServer(
     private val port: Int = DEFAULT_PORT,
     private val onVideoPacket: (ByteArray) -> Unit,
     private val onTracking: (String) -> Unit,
+    private val onControl: (String) -> Unit = {},
     private val onStatus: (String) -> Unit
 ) {
     @Volatile private var running = false
@@ -22,7 +23,8 @@ class UsbTunnelServer(
     @Volatile private var output: DataOutputStream? = null
     private var worker: Thread? = null
     private val writeLock = Any()
-    private val trackingQueue = ArrayBlockingQueue<String>(4)
+    private data class OutboundPacket(val channel: Int, val bytes: ByteArray)
+    private val outgoing = ArrayBlockingQueue<OutboundPacket>(8)
     @Volatile private var writerThread: Thread? = null
 
     fun start() {
@@ -42,15 +44,15 @@ class UsbTunnelServer(
                         output = stream
                         writeChannel(CHANNEL_READY, "ANDROIDVR_USB_READY".toByteArray(Charsets.UTF_8))
                         onStatus("ADB USB tunnel connected")
-                        trackingQueue.clear()
+                        outgoing.clear()
                         val writer = Thread({
                             while (running && client === accepted) {
-                                val sample = try {
-                                    trackingQueue.poll(100, TimeUnit.MILLISECONDS)
+                                val packet = try {
+                                    outgoing.poll(100, TimeUnit.MILLISECONDS)
                                 } catch (_: InterruptedException) {
                                     break
                                 } ?: continue
-                                if (!writeChannel(CHANNEL_TRACKING, sample.toByteArray(Charsets.UTF_8))) break
+                                if (!writeChannel(packet.channel, packet.bytes)) break
                             }
                         }, "AndroidVR-USB-Tracking-Writer").apply {
                             isDaemon = true
@@ -73,6 +75,7 @@ class UsbTunnelServer(
                                 when (channel) {
                                     CHANNEL_VIDEO -> onVideoPacket(payload)
                                     CHANNEL_TRACKING -> onTracking(payload.toString(Charsets.UTF_8))
+                                    CHANNEL_CONTROL -> onControl(payload.toString(Charsets.UTF_8))
                                     else -> throw IllegalArgumentException("Unknown USB tunnel channel: $channel")
                                 }
                             }
@@ -84,7 +87,7 @@ class UsbTunnelServer(
                             if (output === stream) output = null
                             writer.interrupt()
                             if (writerThread === writer) writerThread = null
-                            trackingQueue.clear()
+                            outgoing.clear()
                         }
                     }
                 }
@@ -99,11 +102,29 @@ class UsbTunnelServer(
 
     fun sendTracking(json: String): Boolean {
         if (client == null || json.length > MAX_TRACKING_CHARS) return false
-        if (!trackingQueue.offer(json)) {
-            trackingQueue.poll()
-            return trackingQueue.offer(json)
+        return enqueue(OutboundPacket(CHANNEL_TRACKING, json.toByteArray(Charsets.UTF_8)), false)
+    }
+
+    fun sendControl(json: String): Boolean {
+        if (client == null || json.length > MAX_TRACKING_CHARS) return false
+        return enqueue(OutboundPacket(CHANNEL_CONTROL, json.toByteArray(Charsets.UTF_8)), true)
+    }
+
+    private fun enqueue(packet: OutboundPacket, priority: Boolean): Boolean {
+        if (outgoing.offer(packet)) return true
+        if (priority) {
+            val iterator = outgoing.iterator()
+            while (iterator.hasNext()) {
+                val queued = iterator.next()
+                if (queued.channel == CHANNEL_TRACKING) {
+                    outgoing.remove(queued)
+                    break
+                }
+            }
+        } else {
+            outgoing.poll()
         }
-        return true
+        return outgoing.offer(packet)
     }
 
     private fun writeChannel(channel: Int, payload: ByteArray): Boolean {
@@ -131,7 +152,7 @@ class UsbTunnelServer(
         try { client?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         writerThread?.interrupt()
-        trackingQueue.clear()
+        outgoing.clear()
         worker?.interrupt()
         worker = null
     }
@@ -143,6 +164,7 @@ class UsbTunnelServer(
         private const val CHANNEL_READY = 1
         private const val CHANNEL_VIDEO = 2
         private const val CHANNEL_TRACKING = 3
+        private const val CHANNEL_CONTROL = 4
         private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
         private const val MAX_TRACKING_CHARS = 32 * 1024
     }
