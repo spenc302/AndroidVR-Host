@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace androidvr {
@@ -40,18 +41,20 @@ public:
         if (!parseTrackingSample(json, next)) return;
         std::lock_guard<std::mutex> lock(mutex_);
         sample_ = next;
+        receivedAt_ = std::chrono::steady_clock::now();
         valid_ = true;
     }
 
     TrackingSample snapshot(bool& valid) const {
         std::lock_guard<std::mutex> lock(mutex_);
-        valid = valid_;
+        valid = valid_ && (std::chrono::steady_clock::now() - receivedAt_) < std::chrono::milliseconds(120);
         return sample_;
     }
 
 private:
     mutable std::mutex mutex_;
     TrackingSample sample_{};
+    std::chrono::steady_clock::time_point receivedAt_{};
     bool valid_ = false;
 };
 
@@ -155,7 +158,7 @@ private:
     HmdDisplay display_;
     const DriverConfig& config_;
     std::uint32_t objectId_ = vr::k_unTrackedDeviceIndexInvalid;
-    bool active_ = false;
+    std::atomic<bool> active_{false};
 };
 
 class ControllerDevice final : public vr::ITrackedDeviceServerDriver {
@@ -210,8 +213,9 @@ public:
         if (!active_) return;
         bool valid = false;
         const auto sample = state_.snapshot(valid);
-        const auto& value = left_ ? sample.left : sample.right;
-        const auto pose = toDriverPose(valid ? value.pose : TrackedPose{});
+        const TrackedController value = valid
+            ? (left_ ? sample.left : sample.right) : TrackedController{};
+        const auto pose = toDriverPose(value.pose);
         vr::VRServerDriverHost()->TrackedDevicePoseUpdated(objectId_, pose, sizeof(pose));
         const auto input = vr::VRDriverInput();
         if (!input) return;
@@ -463,7 +467,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> staging_;
     MediaFoundationH264Encoder encoder_;
     std::uint32_t objectId_ = vr::k_unTrackedDeviceIndexInvalid;
-    bool active_ = false;
+    std::atomic<bool> active_{false};
 };
 
 class DriverProvider final : public vr::IServerTrackedDeviceProvider {
