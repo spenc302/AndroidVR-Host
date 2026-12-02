@@ -20,6 +20,9 @@ class MediaTcpServer(
     @Volatile private var output: DataOutputStream? = null
     private var worker: Thread? = null
     private val sequence = AtomicLong(0)
+    @Volatile private var cachedCodecConfig: CodecConfig? = null
+
+    private data class CodecConfig(val bytes: ByteArray, val width: Int, val height: Int)
 
     fun start() {
         if (running) return
@@ -35,6 +38,10 @@ class MediaTcpServer(
                         accepted.keepAlive = true
                         client = accepted
                         output = DataOutputStream(BufferedOutputStream(accepted.getOutputStream()))
+                        cachedCodecConfig?.let { cached ->
+                            sendFrame(EncodedAccessUnit(cached.bytes, 0L, 2),
+                                cached.width, cached.height, 0L)
+                        }
                         onStatus("Media receiver connected")
                         try {
                             while (running && !accepted.isClosed) Thread.sleep(250)
@@ -60,8 +67,11 @@ class MediaTcpServer(
     @Volatile private var serverSocket: ServerSocket? = null
 
     /** Sends the encoder's SPS/PPS bytes before the first keyframe when available. */
-    fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int): Boolean =
-        sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L)
+    fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int): Boolean {
+        if (bytes.isEmpty()) return false
+        cachedCodecConfig = CodecConfig(bytes.copyOf(), width, height)
+        return sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L)
+    }
 
     /** Returns false when no receiver is connected or a frame could not be sent. */
     @Synchronized
