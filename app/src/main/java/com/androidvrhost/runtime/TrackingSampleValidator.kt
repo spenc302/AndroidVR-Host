@@ -39,8 +39,6 @@ object TrackingSampleValidator {
                     left < 0.0 && right > 0.0 && up > 0.0 && down < 0.0) {
                     "Invalid eye FOV angles"
                 }
-                validateVector(view, "position", 3)
-                validateVector(view, "orientation", 4)
             }
         }
         return sample
