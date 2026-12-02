@@ -20,7 +20,7 @@ When no video frame is available, the renderer draws a moving diagnostic pattern
 ## Tracking and controllers
 
 - Head pose is located from the OpenXR view space relative to the local reference space.
-- XR_EXT_hand_tracking creates left and right hand trackers and samples wrist and fingertip positions with validity flags.
+- XR_EXT_hand_tracking creates left and right hand trackers and samples every joint's position, orientation, radius and validity flags.
 - The Oculus Touch interaction profile binds grip pose, trigger, squeeze, thumbstick, primary/secondary buttons, menu and thumbstick click.
 - Samples are sent at approximately 30 Hz to the phone over Wi-Fi TCP 47779 or the ADB USB tunnel.
 
@@ -28,7 +28,7 @@ The current tracking packet includes OpenXR predicted display time. A synchroniz
 
 ## Important limitations
 
-- No PC/game capture source is included. The phone currently encodes a synthetic test chart.
+- No PC/game capture source is included in the Android app. It receives H.264 from the synthetic phone test chart or a future PC runtime bridge.
 - The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
 - Hand/controller availability depends on Quest runtime support, permissions and user settings.
 - OpenVR and Oculus PC API support requires separate PC-side adapters and is not implemented in this Android client.
