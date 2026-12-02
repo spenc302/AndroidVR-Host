@@ -15,7 +15,8 @@
 - [x] USB device enumeration diagnostics
 - [x] Add Khronos Android OpenXR loader dependency and CMake/Prefab integration
 - [x] Add native loader initialization and runtime-extension diagnostic probe
-- [ ] Create OpenXR instance/session, stereo swapchains and frame loop
+- [x] Create/destroy an OpenXR instance and query HMD system/view configurations
+- [ ] Create OpenXR session, stereo swapchains and frame loop
 - [ ] Compile both APKs and install on target devices
 - [ ] Verify real phone-to-Quest handshake
 - [ ] Add authenticated pairing and encrypted transport
