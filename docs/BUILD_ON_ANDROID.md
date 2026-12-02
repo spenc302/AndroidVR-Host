@@ -26,14 +26,14 @@ Run :quest-client:assembleDebug.
 
 Expected APK: quest-client/build/outputs/apk/debug/quest-client-debug.apk.
 
-Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive OpenXR headset session, video decoding, hand/controller sampling and a USB tunnel listener. These source paths have not yet been built or device-tested.
+Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive OpenXR headset session, mono screen-mirror and packed-stereo video decoding, head/controller/hand sampling, haptic output and a USB tunnel listener. These source paths have not yet been built or device-tested.
 
 ## Wi-Fi bring-up
 
 1. Connect phone and Quest to the same trusted Wi-Fi network.
 2. On phone choose Wi-Fi and tap Start selected transport.
 3. Note the phone IP and confirm ports 47777, 47778 and 47779 are listening.
-4. Tap Start stereo test stream for the synthetic source.
+4. Choose Mirror phone screen to Quest for 2D phone mirroring, or Start stereo test stream for synthetic stereo diagnostics.
 5. On Quest enter the phone IP and use Connect video preview (2D) or Start immersive OpenXR.
 
 ## USB bring-up
@@ -44,7 +44,7 @@ Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive Op
 4. On phone tap Connect Quest over USB (ADB).
 5. Approve Android USB access on the phone and Allow USB debugging on Quest.
 6. Wait for ADB authentication and the forwarded tunnel connection.
-7. Tap Start stereo test stream, then Start immersive OpenXR on Quest.
+7. Choose Mirror phone screen to Quest for 2D mirroring, or Start stereo test stream, then Start immersive OpenXR on Quest.
 
 The ADB private key is stored in the phone app's private files directory. Only authorize a trusted phone.
 
