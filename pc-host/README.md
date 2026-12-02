@@ -5,7 +5,7 @@ This is the PC-side transport boundary for a future Windows capture companion. I
 ## Implemented here
 
 - A cross-platform C++ AVRM client that connects to the phone's TCP 47780 ingress.
-- A reverse AVTR tracking reader with a callback for Quest head/hand/controller samples.
+- A reverse AVTR reader with separate callbacks for Quest tracking samples and phone control requests such as keyframe requests.
 - A versioned JSON handshake identifying one of three runtime backends: openxr, openvr or oculus_pc.
 - Big-endian AVRM H.264 packed-stereo packet framing.
 - A RuntimeCaptureAdapter interface for runtime-specific capture/encoding modules.
