@@ -9,6 +9,7 @@ This project is intended to be editable and buildable from an Android device. Us
 3. Open the repository root (the folder containing `settings.gradle.kts`).
 4. Allow Gradle sync to complete. If the IDE asks for a Gradle version, use 8.11.1.
 5. Install Android SDK Platform 35 and Build Tools through the IDE's SDK manager.
+6. Install Android NDK and CMake 3.22.1 through SDK Tools; the Quest module builds native C++ OpenXR code.
 
 ## Build the phone host
 
@@ -40,7 +41,7 @@ Expected APK:
 quest-client/build/outputs/apk/debug/quest-client-debug.apk
 ```
 
-Transfer and sideload the Quest APK onto Quest 2. This is currently a normal Android companion app, not an immersive OpenXR application.
+Transfer and sideload the Quest APK onto Quest 2. The companion Activity is still a diagnostic/control screen; it can probe the native OpenXR runtime, but it does not yet start an immersive session.
 
 ## If Gradle sync fails
 
@@ -60,4 +61,10 @@ Transfer and sideload the Quest APK onto Quest 2. This is currently a normal And
 6. Tap **Connect to AndroidVR Host**.
 7. Confirm both apps report an active control channel.
 
-The current protocol is a development prototype without peer authentication or encryption. Do not expose TCP port 47777 to the public internet.
+The host starts control TCP 47777 and media TCP 47778. The media socket currently has no authentication and is not yet connected to a live encoder feed. The control protocol is also unauthenticated and unencrypted. Use only a trusted private network and do not expose either port to the public internet.
+
+## OpenXR and media diagnostics
+
+On Quest, open AndroidVR Client and tap **Probe Quest OpenXR Runtime**. A successful result should report that an OpenXR runtime instance was created and destroyed and should identify the HMD system. This diagnostic does not prove session creation, stereo rendering, or hand tracking. Record the complete status text and any build error before further changes.
+
+The codec adapters are not wired to a renderer yet. Do not expect the media port to display video until a phone-side stereo renderer feeds the encoder and the Quest has an OpenXR-backed output Surface.
