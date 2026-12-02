@@ -112,18 +112,17 @@ class UsbTunnelServer(
 
     private fun enqueue(packet: OutboundPacket, priority: Boolean): Boolean {
         if (outgoing.offer(packet)) return true
-        if (priority) {
-            val iterator = outgoing.iterator()
-            while (iterator.hasNext()) {
-                val queued = iterator.next()
-                if (queued.channel == CHANNEL_TRACKING) {
-                    outgoing.remove(queued)
-                    break
-                }
+        val iterator = outgoing.iterator()
+        var removed = false
+        while (iterator.hasNext()) {
+            val queued = iterator.next()
+            if (queued.channel == CHANNEL_TRACKING) {
+                outgoing.remove(queued)
+                removed = true
+                break
             }
-        } else {
-            outgoing.poll()
         }
+        if (!removed) return false
         return outgoing.offer(packet)
     }
 
