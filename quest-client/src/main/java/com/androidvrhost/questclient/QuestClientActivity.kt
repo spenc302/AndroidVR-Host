@@ -41,6 +41,7 @@ class QuestClientActivity : Activity() {
     private val mediaGeneration = AtomicLong(0L)
     @Volatile private var mediaClient: MediaTcpClient? = null
     @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
+    @Volatile private var xrVideoPackedStereo = true
     @Volatile private var xrVideoSurface: Surface? = null
     @Volatile private var xrDecoder: H264SurfaceDecoder? = null
     @Volatile private var usbTunnelConnected = false
@@ -354,6 +355,7 @@ class QuestClientActivity : Activity() {
                 var decoder: H264SurfaceDecoder? = null
                 try {
                     client.readLoop(host, MEDIA_PORT) { frame ->
+                        xrVideoPackedStereo = frame.packedStereo
                         synchronized(this@QuestClientActivity) {
                             val active = decoder ?: H264SurfaceDecoder(
                                 frame.width, frame.height, surface
@@ -391,6 +393,8 @@ class QuestClientActivity : Activity() {
             if (generation == mediaGeneration.get()) mediaRunning = false
         }
     }
+
+    fun isOpenXrPackedStereo(): Boolean = xrVideoPackedStereo
 
     /** Invoked on the OpenXR render thread; updates the GL external texture. */
     fun updateOpenXrVideoTexture(): FloatArray? {
@@ -446,6 +450,7 @@ class QuestClientActivity : Activity() {
     private fun handleUsbVideoPacket(packet: ByteArray) {
         try {
             val frame = MediaTcpClient.decodePacket(packet)
+            xrVideoPackedStereo = frame.packedStereo
             val surface = xrVideoSurface ?: mediaSurfaceView.holder.surface
             if (!surface.isValid) return
             val decoder = xrDecoder ?: H264SurfaceDecoder(
