@@ -8,7 +8,7 @@ Experimental Android-phone-to-Meta-Quest VR streaming project. The RedMagic phon
 - **Stereo video:** phone MediaCodec H.264 surface encoder, GLES packed-stereo test pattern, Wi-Fi media TCP transport, Quest MediaCodec decoder and SurfaceTexture output. The OpenXR renderer samples the left/right half of the decoded packed frame into the matching eye swapchain.
 - **Tracking:** Quest head pose, Oculus Touch controller grip pose/trigger/squeeze/thumbstick/buttons, and all OpenXR hand-joint poses/validity flags are sampled and sent to the phone.
 - **Wi-Fi:** control TCP 47777, video TCP 47778, tracking TCP 47779, and PC runtime H.264 ingress TCP 47780.
-- **USB:** direct Android USB-host ADB through Kadb 2.1.5; the phone keeps an ADB session and forwards phone port 47877 to the Quest companion's local USB tunnel server. The tunnel carries H.264 video phone-to-Quest and tracking Quest-to-phone.
+- **USB:** direct Android USB-host ADB through Kadb 2.1.5; the phone keeps an ADB session and forwards phone port 47877 to the Quest companion's local USB tunnel server. The tunnel carries control/session status, H.264 video phone-to-Quest and tracking Quest-to-phone.
 - **PC bridge:** a Windows-side AVRM transport client and Android H.264 ingress accept frames from OpenXR, OpenVR or Oculus-PC bridge clients. Runtime-specific PC capture adapters are still required.
 - **Build toolchain:** AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17, Android SDK 36, NDK and CMake 3.22.1.
 
