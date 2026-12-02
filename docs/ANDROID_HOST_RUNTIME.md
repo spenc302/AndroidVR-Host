@@ -7,83 +7,58 @@ Run supported VR applications on the Android phone and present them on Quest 2. 
 ## Runtime flow
 
 ```text
-Application on phone
-  |-- Android-native application path
-  |-- optional selected Windows application through Wine/Winlator
+Android-native or supported phone-side application
   v
-OpenXR / OpenVR / Oculus PC API compatibility adapter
+Real application API adapter (OpenXR first; others later)
   v
-Shared AndroidVR XR session service on phone
-  |  ^ Quest tracking, actions and haptics
-  |  |
-  v  |
-Phone per-eye frame source -> Android MediaCodec
-  |
+AndroidVR session service on phone <---- Quest tracking/actions/haptics
+  v
+Per-eye application frame source -> Android MediaCodec
   v
 Wi-Fi or phone-host USB transport
-  |
   v
 Quest companion -> Quest OpenXR compositor -> displays
 ```
 
-The Windows compatibility environment is an optional execution layer on the phone for supported Windows applications. It is not a remote PC and does not imply that all PCVR titles will work.
+The Windows compatibility environment is optional and only applies to selected Windows applications. It is not a remote PC and does not imply universal PCVR compatibility.
 
-## Existing foundations
+## Implemented source foundations
 
-- Quest native OpenXR client: immersive session, stereo swapchains, decode-to-texture, head/controller/hand tracking and haptic output.
-- Native Android app library: installed-app search/launch and Khronos immersive-HMD category detection.
-- Optional mono phone screen mirror: user-consented MediaProjection foreground capture.
-- Android host transport: Wi-Fi and phone-host ADB USB tunnel.
-- Android MediaCodec stereo diagnostic source.
-- Bidirectional haptic command path from Binder service to Quest.
-- Versioned AVRM video and AVUT USB framing foundations.
-- Binder session service now exposes freshness-checked tracking frames, view-configuration samples and normalized left/right controller action-state JSON to same-package adapters.
+- Native Android app discovery, search and launch.
+- Khronos immersive-HMD category detection for apps that advertise it.
+- Quest native OpenXR client with stereo swapchains, video decode-to-texture, head/controller/hand tracking and haptic output.
+- Phone-host Wi-Fi and ADB-over-USB transport foundations.
+- Android MediaCodec stereo diagnostic stream and user-consented mono MediaProjection mirror.
+- Binder session coordinator with lifecycle state, validated Quest-monotonic samples, clock offset estimation and haptic dispatch.
+- Freshness-checked tracking-frame access (1-1000 ms), monotonic sample timestamp rejection and view-configuration access.
+- Normalized left/right controller action state: grip pose, trigger, squeeze, thumbstick, primary/secondary/menu and stick-click.
+- Yaw-only recenter plus translation of head, controller and hand-joint poses into a recentered local coordinate space.
 
-These are source-level foundations and have not been built or end-to-end verified. The Binder service is not a Khronos OpenXR runtime and is not discoverable by third-party OpenXR applications.
+These are source-level foundations only. No builds, tests or hardware verification have been performed. The Binder coordinator is not a Khronos OpenXR runtime and is not discoverable by third-party OpenXR applications.
 
-## Missing implementation
+## Remaining runtime work
 
-### 1. Application execution integration
+### OpenXR runtime and broker
+- Integrate a real Android OpenXR runtime library and its supported service architecture.
+- Register it through the Khronos Android runtime broker only after the actual shared library and service are present.
+- Implement OpenXR system/view queries, frame timing, spaces, action sets, swapchains, frame submission and lifecycle.
+- Connect the runtime's HMD driver to the Quest-fed tracking stream and its compositor to the phone encoder.
 
-- Discover, search and launch installed Android apps from the native app library.
-- Detect apps that explicitly advertise the Khronos immersive-HMD category. This is discovery only, not a compatibility shim.
-- Native Android apps are the primary path and do not require Winlator. Wine/Winlator remains a separate optional execution layer for selected Windows applications.
+### Graphics and media
+- Capture actual left/right eye swapchain images from an application.
+- Prefer GPU resource sharing with explicit synchronization; retain a bounded copy/readback fallback.
+- Feed MediaCodec and existing USB/Wi-Fi transport with per-eye layout and frame timing.
 
-### 2. Shared XR session service
+### Other compatibility APIs
+- OpenVR device/pose/input/compositor/haptic support is a later adapter.
+- Oculus PC API support is a later compatibility adapter for supported Windows apps running in a suitable phone-side compatibility environment.
+- Windows PCVR executables are not native Android applications; no blanket compatibility claim is made.
 
-Implemented:
-- App-private Binder/AIDL service for lifecycle state and validated Quest-monotonic tracking.
-- Tracking freshness gate (caller-selected 1-1000 ms window) and monotonic timestamp rejection.
-- View-configuration access with per-eye FOV, recommended resolution and clock metadata.
-- Normalized left/right controller action-state access for grip pose, trigger, squeeze, thumbstick, primary/secondary/menu and stick-click.
-- Four-timestamp clock offset estimate and haptic dispatch to Quest.
-
-Still required:
-- Recenter and coordinate transforms, predicted display-time model, clock drift estimation and pose prediction.
-- Explicit validity/active-state handling for all tracked components and robust stale/disconnect policy.
-- Application-facing runtime API and graphics frame submission.
-
-### 3. API adapters
-
-- **OpenXR:** actual runtime library, Khronos Android runtime-broker discovery, system/view queries, frame timing, spaces, actions, swapchains and frame submission.
-- **OpenVR:** device/pose/input/compositor/haptic subset.
-- **Oculus PC API:** compatibility subset for applications running in a suitable phone-side Windows compatibility environment.
-
-The private AIDL service is only an internal session contract. It must not be advertised to the Khronos loader as an OpenXR runtime until a real runtime shared library and compositor are integrated. Do not ship a fake `org.khronos.openxr.OpenXRRuntimeService` marker.
-
-### 4. Real application frame path
-
-- Receive left/right eye images from the adapter or application graphics path.
-- Prefer GPU resource sharing; provide explicit synchronization and a bounded copy fallback.
-- Handle resolution/format changes and frame ownership.
-- Feed Android MediaCodec and the existing Quest transports.
-
-### 5. Compatibility boundaries
-
-- Android-native apps can run directly on the phone, but only apps designed for immersive rendering can produce a true VR scene.
-- A mono MediaProjection mirror is 2D content shown to both eyes, not stereo VR.
-- Windows PCVR binaries are not native Android apps. They require a suitable Windows-ABI compatibility layer and graphics translation, and broad compatibility cannot be promised.
-- OpenVR and Oculus PC compatibility remain separate later adapters; they are not implemented by the current Quest-side OpenXR client.
+### Session hardening
+- Extend recenter to explicit app reference-space offsets and persist/reconcile them across reconnects.
+- Add clock drift estimation and predicted display-time/pose prediction.
+- Add robust controller/hand validity, stale-sample and transport-loss policies.
+- Add audio transport, authentication, encryption, adaptive bitrate and telemetry.
 
 ## Development constraints
 
