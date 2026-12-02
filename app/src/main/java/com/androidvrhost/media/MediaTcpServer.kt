@@ -63,7 +63,7 @@ class MediaTcpServer(
     @Synchronized
     fun sendFrame(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
         val stream = output ?: return false
-        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_ACCESS_UNIT_BYTES) return false
+        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES) return false
         return try {
             val keyFrame = (frame.flags and 1) != 0
             val payloadLength = VIDEO_METADATA_BYTES + frame.bytes.size
@@ -84,6 +84,9 @@ class MediaTcpServer(
             stream.flush()
             true
         } catch (e: Exception) {
+            try { client?.close() } catch (_: Exception) {}
+            client = null
+            output = null
             onStatus("Media send failed: ${e.message ?: "connection error"}")
             false
         }
@@ -106,6 +109,6 @@ class MediaTcpServer(
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val VIDEO_METADATA_BYTES = 28
-        private const val MAX_ACCESS_UNIT_BYTES = 8 * 1024 * 1024
+        private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
     }
 }
