@@ -23,7 +23,8 @@ class PcFrameIngressServer(
     @Volatile private var client: Socket? = null
     @Volatile private var output: DataOutputStream? = null
     private val writeLock = Any()
-    private val trackingQueue = ArrayBlockingQueue<String>(4)
+    private data class OutboundPacket(val channel: Int, val bytes: ByteArray, val priority: Boolean)
+    private val outgoing = ArrayBlockingQueue<OutboundPacket>(8)
     @Volatile private var writerThread: Thread? = null
     private var worker: Thread? = null
 
@@ -64,16 +65,16 @@ class PcFrameIngressServer(
                             stream.write(ready.toByteArray(Charsets.UTF_8))
                             stream.flush()
                             output = stream
-                            trackingQueue.clear()
+                            outgoing.clear()
                             onStatus("PC runtime bridge connected: $backend")
                             writer = Thread({
                                 while (running && client === accepted) {
-                                    val sample = try {
-                                        trackingQueue.poll(100, TimeUnit.MILLISECONDS)
+                                    val packet = try {
+                                        outgoing.poll(100, TimeUnit.MILLISECONDS)
                                     } catch (_: InterruptedException) {
                                         break
                                     } ?: continue
-                                    if (!writeTrackingPacket(stream, sample)) break
+                                    if (!writePacket(stream, packet)) break
                                 }
                             }, "AndroidVR-PC-Tracking-Writer").apply {
                                 isDaemon = true
@@ -93,7 +94,7 @@ class PcFrameIngressServer(
                             output = null
                             writer?.interrupt()
                             if (writerThread === writer) writerThread = null
-                            trackingQueue.clear()
+                            outgoing.clear()
                         }
                     }
                 }
@@ -163,22 +164,41 @@ class PcFrameIngressServer(
     /** Queues Quest tracking JSON for the PC bridge without blocking the tracking receiver. */
     fun sendTracking(json: String): Boolean {
         if (client == null || json.length > MAX_TRACKING_CHARS) return false
-        if (trackingQueue.offer(json)) return true
-        trackingQueue.poll()
-        return trackingQueue.offer(json)
+        return enqueue(OutboundPacket(CHANNEL_TRACKING, json.toByteArray(Charsets.UTF_8), false))
     }
 
-    private fun writeTrackingPacket(stream: DataOutputStream, json: String): Boolean {
-        val bytes = json.toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_TRACKING_BYTES) return false
+    /** Sends PC-side control requests such as keyframe requests. */
+    fun sendControl(json: String): Boolean {
+        if (client == null || json.length > MAX_CONTROL_CHARS) return false
+        return enqueue(OutboundPacket(CHANNEL_CONTROL, json.toByteArray(Charsets.UTF_8), true))
+    }
+
+    private fun enqueue(packet: OutboundPacket): Boolean {
+        if (outgoing.offer(packet)) return true
+        val iterator = outgoing.iterator()
+        var removed = false
+        while (iterator.hasNext()) {
+            val queued = iterator.next()
+            if (!queued.priority || packet.priority) {
+                outgoing.remove(queued)
+                removed = true
+                break
+            }
+        }
+        if (!removed) return false
+        return outgoing.offer(packet)
+    }
+
+    private fun writePacket(stream: DataOutputStream, packet: OutboundPacket): Boolean {
+        if (packet.bytes.size > MAX_TRACKING_BYTES) return false
         return synchronized(writeLock) {
             try {
                 stream.writeInt(AVTR_MAGIC)
                 stream.writeByte(VERSION)
-                stream.writeByte(CHANNEL_TRACKING)
+                stream.writeByte(packet.channel)
                 stream.writeShort(0)
-                stream.writeInt(bytes.size)
-                stream.write(bytes)
+                stream.writeInt(packet.bytes.size)
+                stream.write(packet.bytes)
                 stream.flush()
                 true
             } catch (_: Exception) {
@@ -193,7 +213,7 @@ class PcFrameIngressServer(
         try { client?.close() } catch (_: Exception) {}
         try { server?.close() } catch (_: Exception) {}
         writerThread?.interrupt()
-        trackingQueue.clear()
+        outgoing.clear()
         worker?.interrupt()
         worker = null
     }
@@ -203,8 +223,10 @@ class PcFrameIngressServer(
         private const val AVRM_MAGIC = 0x4156524D
         private const val AVTR_MAGIC = 0x41565452
         private const val CHANNEL_TRACKING = 3
+        private const val CHANNEL_CONTROL = 4
         private const val MAX_TRACKING_BYTES = 32 * 1024
         private const val MAX_TRACKING_CHARS = 32 * 1024
+        private const val MAX_CONTROL_CHARS = 32 * 1024
         private const val VERSION = 1
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
