@@ -5,15 +5,29 @@ This document describes the current source-level wire formats. It does not imply
 ## Logical channels
 
 1. Control: session negotiation, capabilities, clock sync and errors.
-2. Media: low-latency encoded stereo video, phone -> Quest.
+2. Media: low-latency encoded stereo video, phone/PC -> Quest.
 3. Tracking: head/hand/controller state, Quest -> phone.
 
 Wi-Fi uses separate TCP sockets:
 - Control: 47777 (newline-delimited JSON)
 - Video: 47778 (AVRM binary packets)
 - Tracking: 47779 (newline-delimited UTF-8 JSON)
+- PC runtime frame ingress: 47780 (JSON handshake followed by AVRM binary packets)
 
 USB uses a single full-duplex ADB-forwarded TCP tunnel on Quest port 47877. It carries video and tracking; the control handshake remains Wi-Fi-only for now.
+
+## PC runtime ingress handshake
+
+A PC runtime bridge connects to phone TCP 47780 and sends one UTF-8 JSON line:
+- type: pc_runtime_hello
+- protocol_major: 1
+- backend: openxr, openvr or oculus_pc
+- codec: h264
+- eye_layout: packed_sbs
+
+The phone replies with pc_runtime_ready, protocol_major 1 and the accepted backend. The connection then carries complete AVRM video packets. The phone forwards received frames to the Quest over Wi-Fi media or the ADB USB tunnel.
+
+The PC-side AvrmClient transport is implemented in pc-host. SDK-specific OpenXR/OpenVR/Oculus PC capture adapters are not implemented; each must obtain the game's stereo compositor output, encode H.264 and supply complete access units.
 
 ## AVRM video packet
 
@@ -35,7 +49,7 @@ The 28-byte video metadata follows:
 - reserved (2 bytes)
 - complete H.264 access unit
 
-The phone's first source implementation encodes one packed side-by-side frame. The Quest OpenXR renderer samples the left half into the left eye and the right half into the right eye.
+The phone's built-in source encodes one packed side-by-side frame. The Quest OpenXR renderer samples the left half into the left eye and the right half into the right eye.
 
 ## AVUT USB tunnel packet
 
@@ -54,10 +68,10 @@ The Quest sends channel 1 with ANDROIDVR_USB_READY. Channel 2 payload is one com
 Each sample has type=tracking_sample, an OpenXR predicted display timestamp in time_ns, head pose, left/right hands and left/right controllers.
 
 - Head: valid, position in metres, orientation quaternion x/y/z/w.
-- Hands: active; wrist and thumb/index/middle/ring/little fingertip positions with validity flags.
+- Hands: active; array of every OpenXR hand joint with stable index, position, orientation, radius and position/orientation validity flags.
 - Controllers: grip pose validity, position/orientation, trigger, squeeze, thumbstick x/y, primary/secondary/menu/stick-click states.
 
-Positions and orientations use the Quest OpenXR local reference space. The phone must not use them for precise remote rendering until coordinate calibration and clock-offset synchronization are implemented.
+Positions and orientations use the Quest OpenXR local reference space. The phone must not use them for precision remote rendering until coordinate calibration and clock-offset synchronization are implemented.
 
 ## Scheduling and limitations
 
