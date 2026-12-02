@@ -1,21 +1,37 @@
-# AndroidVR Host control protocol — draft v0.1
+# AndroidVR Host control protocol — v1.0 draft
 
-Control messages are versioned UTF-8 JSON. Media uses a separate binary channel.
+Transport: TCP, default port 47777.
+Framing: one UTF-8 JSON object per line. Each message ends with LF.
+This control channel is separate from the future low-latency media channel.
 
 ## Handshake
+
 Host -> Quest:
 `{"type":"hello","protocol_major":1,"protocol_minor":0,"host_name":"AndroidVR Host"}`
 
 Quest -> Host:
-`{"type":"hello_ack","protocol_major":1,"protocol_minor":0,"client_name":"Quest Client","capabilities":["pose_6dof","touch_input","haptics"]}`
+`{"type":"hello_ack","protocol_major":1,"protocol_minor":0,"client_name":"Meta Quest Client","capabilities":["pose_6dof","touch_input","haptics"]}`
 
-## Session lifecycle
+Host -> Quest:
+`{"type":"session_ready","protocol_major":1,"protocol_minor":0}`
+
+Both sides reject an unsupported protocol major version.
+
+## Heartbeat
+
+Host -> Quest:
+`{"type":"ping","timestamp_ms":1730000000000}`
+
+Quest -> Host:
+`{"type":"pong","timestamp_ms":1730000000000}`
+
+## Session lifecycle (reserved)
 - create_session
 - session_ready
 - start_stream
 - stop_stream
 - session_error
-- ping / pong
+- goodbye
 
 ## Tracking (planned)
 Pose packets include monotonic timestamp, coordinate-space ID, head pose, left/right controller poses and validity flags. Units are meters; coordinate convention and conversion rules must be fixed in the Quest client before implementation.
@@ -23,5 +39,5 @@ Pose packets include monotonic timestamp, coordinate-space ID, head pose, left/r
 ## Media (planned)
 Negotiate codec, dimensions, refresh rate, color format and timestamps. H.264 is the first interoperability target, subject to device hardware encoder/decoder testing.
 
-## Security
-Pairing code or QR-based key exchange; authenticated session establishment; no unauthenticated listener exposed to the wider network.
+## Security status
+The current v1.0 development handshake is unauthenticated and unencrypted. Use only a trusted private LAN. Do not expose TCP port 47777 to the public internet. Next security milestone: QR/pairing-code key exchange and authenticated encrypted sessions.
