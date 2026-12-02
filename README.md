@@ -1,35 +1,42 @@
 # AndroidVR Host
 
-Android-first experimental PCVR host for Android phones and Meta Quest headsets.
+Experimental Android-phone-to-Meta-Quest VR streaming project. The RedMagic phone is the host; Quest 2 is the headset/client and remains the downstream USB device.
 
-## Current development snapshot
+## Source implementation snapshot — v0.5.0
 
-The RedMagic phone remains the USB host and the Quest 2 remains the downstream USB device. The phone app includes USB descriptor diagnostics and generic bidirectional bulk-endpoint transport groundwork. A persistent Quest USB connection is not implemented yet. I researched direct ADB-over-USB libraries, but the current Kadb release is built with Kotlin 2.4.20 while this project uses Kotlin 2.0.21; I have not forced an incompatible dependency or upgraded the phone-only build toolchain just to add it.
+- **OpenXR on Quest:** native Android loader initialization, immersive session lifecycle, GLES graphics binding, per-eye stereo swapchains, frame loop and projection-layer submission.
+- **Stereo video:** phone MediaCodec H.264 surface encoder, GLES packed-stereo test pattern, Wi-Fi media TCP transport, Quest MediaCodec decoder and SurfaceTexture output. The OpenXR renderer samples the left/right half of the decoded packed frame into the matching eye swapchain.
+- **Tracking:** Quest head pose, Oculus Touch controller grip pose/trigger/squeeze/thumbstick/buttons, and OpenXR hand-joint tracking are sampled and sent to the phone.
+- **Wi-Fi:** control TCP 47777, video TCP 47778, tracking TCP 47779.
+- **USB:** direct Android USB-host ADB through Kadb 2.1.5; the phone keeps an ADB session and forwards phone port 47877 to the Quest companion's local USB tunnel server. The tunnel carries H.264 video phone-to-Quest and tracking Quest-to-phone.
+- **Build toolchain:** AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17, Android SDK 36, NDK and CMake 3.22.1.
 
-The Wi-Fi control listener uses TCP 47777 and the separate framed media listener uses TCP 47778. The phone now has a source-level **stereo test-video path**: a GLES test chart draws different left/right images into the MediaCodec H.264 input Surface, the encoder feeds the media server, and the Quest companion receives and decodes the stream into an Android SurfaceView preview. This is a 2D diagnostic preview, not immersive VR. The code has not yet been compiled or tested on the phone and headset.
-
-The Quest manifest declares Meta's hand-tracking permission and feature. The native OpenXR probe can discover and enable `XR_EXT_hand_tracking` when advertised, but a live OpenXR session, stereo swapchains and hand-joint sampling are not implemented yet.
+All of the above is source-level implementation. It has not yet been compiled or verified on the phone or headset. Do not treat the source as a tested APK.
 
 ## USB wiring target
 
-- RedMagic USB-C -> adapter's built-in USB-C cable (phone is host).
+- RedMagic USB-C -> adapter's built-in USB-C host cable (phone is USB host).
 - Charger -> adapter USB-C PD-IN.
-- Adapter USB-A 3.0 -> USB-A-to-USB-C data cable -> Quest 2.
+- Adapter USB-A 3.0 -> USB-A-to-USB-C data cable -> Quest 2 (USB device).
 
-Whether the pictured adapter passes enough power to charge the Quest through its USB-A port is unverified. Its PD-IN should not be assumed to power the Quest. See [docs/USB_TRANSPORT.md](docs/USB_TRANSPORT.md).
+Do not reverse the host/device roles. Whether the adapter powers or charges the Quest through its downstream USB-A port remains unverified. PD-IN must not be assumed to charge the Quest. See docs/USB_TRANSPORT.md.
 
-## Build requirements
+## First bring-up
 
-Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md).
+1. Build and install both APKs using docs/BUILD_ON_ANDROID.md.
+2. Launch AndroidVR Client on Quest first; it starts the local USB tunnel endpoint.
+3. On the phone, either start Wi-Fi listeners or connect the ADB USB tunnel.
+4. Start the phone's stereo test stream.
+5. Start immersive OpenXR on Quest. The Quest should show the test chart in both eyes if the full pipeline works.
 
-- JDK 17
-- Android SDK Platform 35
-- Android Gradle Plugin 8.9.2
-- Gradle 8.11.1
-- Android Studio or a compatible Android IDE
+The 2D video preview remains available as a diagnostic fallback. The test chart is not a PC/game capture source.
 
-## Current limitations
+## What is not implemented
 
-This is not yet PCVR streaming. The Quest companion remains a regular Android diagnostic/control activity, not a functioning immersive OpenXR renderer. OpenXR session creation, stereo swapchains, frame submission, head/controller/hand tracking, persistent USB tunnelling and a real PC/game frame source are still required. The test chart only proves the intended encode/transport/decode preview path once built and run.
+- Real PC/game capture and a Windows-side runtime bridge.
+- OpenVR and Oculus PC API adapters. These APIs belong to a PC runtime environment and cannot be replaced by the Quest Android OpenXR client alone.
+- Wi-Fi authentication/encryption and clock synchronization.
+- USB control-channel tunnelling; the current ADB tunnel carries video and tracking.
+- Hardware verification, performance tuning, latency measurements and reconnect testing.
 
-The development control and media TCP channels are unauthenticated and unencrypted. Use only a trusted private network and never expose ports 47777 or 47778 to the public internet.
+Use Wi-Fi only on a trusted private network; the TCP channels are not yet authenticated or encrypted. ADB debugging grants powerful access to the Quest: authorize only this phone and revoke debugging authorization when no longer needed.
