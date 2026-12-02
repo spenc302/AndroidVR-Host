@@ -7,7 +7,6 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.OutputStreamWriter
 import java.net.ServerSocket
 import java.net.Socket
 
@@ -20,6 +19,8 @@ class PcFrameIngressServer(
     @Volatile private var running = false
     @Volatile private var server: ServerSocket? = null
     @Volatile private var client: Socket? = null
+    @Volatile private var output: DataOutputStream? = null
+    private val writeLock = Any()
     private var worker: Thread? = null
 
     fun start() {
@@ -49,14 +50,15 @@ class PcFrameIngressServer(
                             require(hello.optString("eye_layout") == "packed_sbs") {
                                 "PC input must be packed side-by-side stereo"
                             }
-                            val writer = OutputStreamWriter(BufferedOutputStream(accepted.getOutputStream()), Charsets.UTF_8)
-                            writer.write(JSONObject()
+                            val stream = DataOutputStream(BufferedOutputStream(accepted.getOutputStream()))
+                            output = stream
+                            val ready = JSONObject()
                                 .put("type", "pc_runtime_ready")
                                 .put("protocol_major", 1)
                                 .put("video_port", port)
-                                .put("backend", backend).toString())
-                            writer.write("\n")
-                            writer.flush()
+                                .put("backend", backend).toString() + "\n"
+                            stream.write(ready.toByteArray(Charsets.UTF_8))
+                            stream.flush()
                             onStatus("PC runtime bridge connected: $backend")
                             while (running && !accepted.isClosed) {
                                 val packet = readAvrmPacket(input)
@@ -68,6 +70,7 @@ class PcFrameIngressServer(
                         } finally {
                             try { accepted.close() } catch (_: Exception) {}
                             if (client === accepted) client = null
+                            output = null
                         }
                     }
                 }
@@ -134,6 +137,28 @@ class PcFrameIngressServer(
         )
     }
 
+    /** Sends Quest tracking JSON back to the connected PC runtime bridge. */
+    fun sendTracking(json: String): Boolean {
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_TRACKING_BYTES) return false
+        val stream = output ?: return false
+        return synchronized(writeLock) {
+            try {
+                stream.writeInt(AVTR_MAGIC)
+                stream.writeByte(VERSION)
+                stream.writeByte(CHANNEL_TRACKING)
+                stream.writeShort(0)
+                stream.writeInt(bytes.size)
+                stream.write(bytes)
+                stream.flush()
+                true
+            } catch (_: Exception) {
+                try { client?.close() } catch (_: Exception) {}
+                false
+            }
+        }
+    }
+
     fun stop() {
         running = false
         try { client?.close() } catch (_: Exception) {}
@@ -145,6 +170,9 @@ class PcFrameIngressServer(
     companion object {
         const val DEFAULT_PORT = 47780
         private const val AVRM_MAGIC = 0x4156524D
+        private const val AVTR_MAGIC = 0x41565452
+        private const val CHANNEL_TRACKING = 3
+        private const val MAX_TRACKING_BYTES = 32 * 1024
         private const val VERSION = 1
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
