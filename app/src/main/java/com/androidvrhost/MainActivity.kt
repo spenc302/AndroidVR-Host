@@ -533,7 +533,7 @@ class MainActivity : Activity() {
                         cachedUsbWidth = width
                         cachedUsbHeight = height
                     }
-                    usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
+                    forwardEncodedUnitToUsbOrWifi(unit, width, height, frameId, packedStereo)
                 },
                 sendToWifi = { usbTunnelClient == null }
             )
@@ -555,6 +555,22 @@ class MainActivity : Activity() {
             lastMessage = "Unable to start stereo test stream: ${error.message ?: error.javaClass.simpleName}"
         }
         refresh()
+    }
+
+    private fun forwardEncodedUnitToUsbOrWifi(
+        unit: EncodedAccessUnit,
+        width: Int,
+        height: Int,
+        frameId: Long,
+        packedStereo: Boolean
+    ) {
+        val tunnel = usbTunnelClient ?: return
+        if (tunnel.sendVideo(unit, width, height, frameId, packedStereo)) return
+        if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+            mediaServer?.sendCodecConfig(unit.bytes, width, height, packedStereo)
+        } else {
+            mediaServer?.sendFrame(unit, width, height, frameId, packedStereo)
+        }
     }
 
     private fun sendHapticToQuest(hand: String, amplitude: Float, durationNs: Long, frequencyHz: Float) {
