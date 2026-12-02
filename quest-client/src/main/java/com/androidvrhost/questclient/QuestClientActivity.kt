@@ -326,6 +326,7 @@ class QuestClientActivity : Activity() {
     @Synchronized
     fun onOpenXrVideoSurfaceCreated(textureId: Int): Surface {
         openXrSessionActive = true
+        xrFrameAvailable.set(false)
         try { xrDecoder?.stop() } catch (_: Exception) {}
         xrDecoder = null
         val texture = SurfaceTexture(textureId)
