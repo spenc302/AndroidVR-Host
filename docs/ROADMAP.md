@@ -43,7 +43,9 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] PC H.264 ingress on phone TCP 47780
 - [x] Windows-side AVRM transport client and runtime-capture adapter interface
 - [x] Quest tracking return channel to PC bridge over AVTR
-- [ ] Implement SDK-specific OpenXR/OpenVR/Oculus PC capture adapters
+- [x] Add initial SteamVR virtual HMD/controller, tracking-input and IVRVirtualDisplay source (not built or validated)
+- [x] Add Media Foundation H.264 encoding and SteamVR package scaffolding (not built or validated)
+- [ ] Compile and validate SteamVR driver, shared-texture capture and end-to-end streaming
 - [ ] Compile and test the complete Wi-Fi and USB paths
 - [ ] Add frame pacing, keyframe recovery, clock sync and latency metrics
 
@@ -58,11 +60,12 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Validate coordinate transforms and clock offset on device
 
 ## Later — PC runtime compatibility
-- [ ] SteamVR virtual HMD and left/right controller driver\n- [ ] IVRVirtualDisplay final-composited-frame capture and transport\n- [ ] Quest pose/controller input injection into SteamVR\n- [ ] Windows PC capture/streaming companion
-- [ ] OpenXR API-layer capture for runtimes other than SteamVR (SteamVR OpenXR can use the virtual driver path)
-- [ ] Complete SteamVR virtual driver and compositor output pipeline (manifest groundwork exists; mirror readback helper is experimental)
-- [ ] Native Oculus PC runtime/device integration (mirror readback helper alone is insufficient)
-- [ ] Runtime selection and capability negotiation
-- [ ] Windows graphics capture, encoder and transport integration
+- [ ] Build and validate the SteamVR virtual HMD/controller driver and IVRVirtualDisplay frame path
+- [ ] Add haptic return and SteamVR skeletal hand input
+- [ ] Add native OpenXR API-layer support for runtimes other than SteamVR
+- [ ] Add native Oculus PC runtime/device integration
+- [ ] Add runtime selection and capability negotiation
+- [ ] Add audio transport, adaptive bitrate, clock synchronization and latency telemetry
+- [ ] Add authentication and encrypted transport
 
-The Quest Android client is an OpenXR runtime client. OpenVR and Oculus PC API support requires separate PC-side adapters/runtime bridge; the common transport is present, but SDK-specific capture is not.
+The SteamVR driver source now registers a virtual HMD, two Touch-compatible controllers and a virtual display redirect. It remains unbuilt and unvalidated. OpenXR games can use this route when SteamVR is selected as their active OpenXR runtime; native Oculus PC runtime support remains separate.
