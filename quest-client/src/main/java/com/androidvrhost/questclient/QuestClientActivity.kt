@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.androidvrhost.questclient.media.H264SurfaceDecoder
 import com.androidvrhost.questclient.media.MediaTcpClient
+import com.androidvrhost.questclient.transport.UsbTunnelServer
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -39,6 +40,8 @@ class QuestClientActivity : Activity() {
     @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
     @Volatile private var xrVideoSurface: Surface? = null
     @Volatile private var xrDecoder: H264SurfaceDecoder? = null
+    @Volatile private var usbTunnelConnected = false
+    private var usbTunnelServer: UsbTunnelServer? = null
     private val xrFrameAvailable = AtomicBoolean(false)
     private val executor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
@@ -47,6 +50,14 @@ class QuestClientActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
+        usbTunnelServer = UsbTunnelServer(
+            onVideoPacket = { packet -> handleUsbVideoPacket(packet) },
+            onTracking = { message -> setStatus("USB tunnel received: $message") },
+            onStatus = { message ->
+                usbTunnelConnected = message.startsWith("ADB USB tunnel connected")
+                setStatus(message)
+            }
+        ).also { it.start() }
     }
 
     override fun onResume() {
@@ -266,7 +277,8 @@ class QuestClientActivity : Activity() {
         setStatus("Starting OpenXR immersive session…")
         executor.execute {
             try {
-                val result = OpenXrProbe.startSession(this@QuestClientActivity, host)
+                val sessionHost = if (usbTunnelConnected) "usb" else host
+                val result = OpenXrProbe.startSession(this@QuestClientActivity, sessionHost)
                 setStatus(result)
             } catch (error: Exception) {
                 setStatus("Could not start OpenXR: ${error.message ?: error.javaClass.simpleName}")
@@ -296,7 +308,7 @@ class QuestClientActivity : Activity() {
         val surface = Surface(texture)
         xrSurfaceTexture = texture
         xrVideoSurface = surface
-        startOpenXrMediaReceiver(surface)
+        if (!usbTunnelConnected) startOpenXrMediaReceiver(surface)
         return surface
     }
 
@@ -346,6 +358,28 @@ class QuestClientActivity : Activity() {
         }
     }
 
+    @Synchronized
+    private fun handleUsbVideoPacket(packet: ByteArray) {
+        try {
+            val frame = MediaTcpClient.decodePacket(packet)
+            val surface = xrVideoSurface ?: mediaSurfaceView.holder.surface
+            if (!surface.isValid) return
+            val decoder = xrDecoder ?: H264SurfaceDecoder(
+                frame.width, frame.height, surface
+            ).also {
+                it.start()
+                xrDecoder = it
+            }
+            if (decoder.queueAccessUnit(frame)) decoder.renderAvailable()
+        } catch (error: Exception) {
+            setStatus("USB video packet error: " + (error.message ?: "invalid packet"))
+        }
+    }
+
+    fun onNativeTrackingSample(json: String) {
+        usbTunnelServer?.sendTracking(json)
+    }
+
     fun onNativeStatus(message: String) {
         setStatus(message)
     }
@@ -355,6 +389,10 @@ class QuestClientActivity : Activity() {
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
+        synchronized(this) {
+            try { xrDecoder?.stop() } catch (_: Exception) {}
+            xrDecoder = null
+        }
         xrFrameAvailable.set(false)
         mediaExecutor.execute {
             try { xrVideoSurface?.release() } catch (_: Exception) {}
@@ -389,6 +427,8 @@ class QuestClientActivity : Activity() {
 
     override fun onDestroy() {
         disconnect()
+        usbTunnelServer?.stop()
+        usbTunnelServer = null
         executor.shutdownNow()
         mediaExecutor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
