@@ -9,7 +9,7 @@ Run supported VR applications on the Android phone and present them on Quest 2. 
 ```text
 Application on phone
   |-- Android-native application path
-  |-- supported Windows application through existing Wine/Winlator environment
+  |-- optional selected Windows application through Wine/Winlator
   v
 OpenXR / OpenVR / Oculus PC API compatibility adapter
   v
@@ -30,7 +30,9 @@ The Windows compatibility environment is an optional execution layer on the phon
 
 ## Existing foundations
 
-- Quest native OpenXR client source: immersive session, stereo swapchains, decoder texture sampling, head/controller/hand tracking.
+- Quest native OpenXR client source: immersive session, stereo swapchains, decoder texture sampling, head/controller/hand tracking and haptic output.
+- Native Android app library: installed-app search/launch and Khronos immersive-HMD category detection.
+- Optional mono phone screen mirror: user-consented MediaProjection foreground capture.
 - Android host transport source: Wi-Fi and phone-host ADB USB tunnel.
 - Android MediaCodec stereo test encoder and synthetic chart.
 - AVRM video and AVUT USB framing foundations.
@@ -42,7 +44,7 @@ These components are source-level foundations and have not been end-to-end verif
 ### 1. Application execution integration
 
 - Implemented foundation: discover, search and launch installed Android apps from the host's native app library.
-- Still required: per-application XR capability detection, supported launch modes and lifecycle/configuration handoff.
+- Implemented: discover apps that explicitly advertise the Khronos immersive-HMD category. Still required: app-specific launch modes and lifecycle/configuration handoff.
 - Native Android apps are the primary path and do not require Winlator. Treat Wine/Winlator as an optional separate integration for selected Windows applications; do not duplicate its Wine/Box64 implementation here.
 
 ### 2. Shared XR session service
@@ -56,7 +58,7 @@ These components are source-level foundations and have not been end-to-end verif
 ### 3. API adapters
 
 Design all three adapters against the same service and implement incrementally:
-- OpenXR runtime discovery/negotiation, system/view queries, frame timing, spaces, actions, swapchains and frame submission.
+- OpenXR runtime library and Android runtime broker registration/discovery, system/view queries, frame timing, spaces, actions, swapchains and frame submission. Android discovery uses the Khronos runtime broker ContentProvider and the runtime service metadata; a private AIDL service alone is not enough.
 - OpenVR device/pose/input/compositor/haptic subset.
 - Oculus PC API compatibility subset.
 
@@ -77,7 +79,7 @@ These adapters execute on the phone in the relevant application environment. The
 - Evaluate whether an existing Android OpenXR runtime/service can be adapted or whether a purpose-built bridge is necessary.
 - Select a narrow first application/API feature set before claiming broad compatibility.
 
-Monado is a useful OpenXR reference and has Android support, but its documented built-in phone IMU path is primarily 3DoF; it does not automatically provide Quest-derived 6DoF or this phone-to-Quest presentation system. See [Monado's Android overview](https://monado.freedesktop.org/).
+Monado is a useful OpenXR reference and has Android support, but its documented built-in phone IMU path is primarily 3DoF; it does not automatically provide Quest-derived 6DoF or this phone-to-Quest presentation system. See [Monado's Android overview](https://monado.freedesktop.org/) and the [Khronos Android runtime discovery specification](https://github.com/KhronosGroup/OpenXR-SDK-Source/blob/main/specification/loader/runtime.adoc).
 
 ## Development constraints
 
