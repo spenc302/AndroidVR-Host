@@ -260,7 +260,14 @@ bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
 
     std::lock_guard<std::mutex> lock(mutex_);
     if (!running_) return false;
-    return sendAll(packet.data(), packet.size());
+    if (sendAll(packet.data(), packet.size())) return true;
+    running_ = false;
+#ifdef _WIN32
+    if (socket_.load() != INVALID_SOCKET) ::shutdown(socket_.load(), SD_BOTH);
+#else
+    if (socket_.load() >= 0) ::shutdown(socket_.load(), SHUT_RDWR);
+#endif
+    return false;
 }
 
 bool AvrmClient::sendAll(const std::uint8_t* bytes, std::size_t length) {
