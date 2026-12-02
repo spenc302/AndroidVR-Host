@@ -23,6 +23,7 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [x] Wi-Fi control/video/tracking source
 - [x] Phone-host ADB USB tunnel source (phone host, Quest downstream device)
 - [x] Full-duplex USB video and tracking framing
+- [x] USB-preferred video with live Wi-Fi standby and stale-USB failover logic
 - [x] Android MediaCodec synthetic stereo diagnostic stream
 - [x] User-consented mono phone-screen mirror source
 - [x] Clock offset estimation over Wi-Fi and USB
