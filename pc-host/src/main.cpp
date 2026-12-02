@@ -27,6 +27,10 @@ int main(int argc, char** argv) {
         // the active PC runtime's input/action system.
         std::cout << "Quest tracking sample: " << sample.size() << " bytes\n";
     });
+    client.setControlCallback([](const std::string& message) {
+        // Runtime adapters should request an encoder sync frame when asked.
+        std::cout << "Phone control request: " << message << "\n";
+    });
     if (!client.connectToPhone(argv[1], 47780, backend)) {
         std::cerr << "Could not connect to AndroidVR Host PC ingress.\n";
         return 1;
