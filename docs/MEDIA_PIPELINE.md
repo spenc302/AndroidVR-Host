@@ -1,34 +1,49 @@
 # Media pipeline implementation notes
 
-## Codec adapters and transport wiring
+## Phone encoder and test source
 
-The phone module contains `H264SurfaceEncoder`. It configures Android MediaCodec for surface-input AVC/H.264 and exposes the encoder input Surface. Encoded access units carry presentation timestamps and MediaCodec flags. `extractCodecSpecificData` combines the encoder format's AVC CSD buffers.
+The phone uses Android MediaCodec surface-input AVC/H.264. PhoneMediaPipeline drains encoded access units and forwards them to the Wi-Fi media server and, when connected, the ADB USB tunnel. Codec-specific data is cached and replayed to late USB clients.
 
-`PhoneMediaPipeline` starts the encoder, drains output on a dedicated worker, caches/sends codec configuration, and forwards encoded access units to `MediaTcpServer`. `StereoTestPatternRenderer` creates a recordable EGL/GLES window surface for the encoder and draws a moving packed-stereo chart with visibly different left and right halves. This is a diagnostic source, not a game renderer.
+StereoTestPatternRenderer uses EGL/GLES to draw a moving packed-stereo test chart into the encoder input Surface. Left and right halves use different patterns so eye order and stereo packing can be inspected. This is a synthetic test source, not a game capture source.
 
-The Quest module contains `MediaTcpClient` and `H264SurfaceDecoder`. The Quest Activity can connect to TCP 47778, configure the decoder from the received codec configuration, and render decoded packed-stereo frames to an Android SurfaceView. The preview displays the two eye images side-by-side in a 2D app surface. It is not yet an OpenXR stereo presentation path.
+## Quest decoder and OpenXR presentation
 
-## Wi-Fi test-video procedure
+The Quest receives H.264 access units through either:
+- Wi-Fi TCP 47778 using the AVRM envelope; or
+- the ADB-forwarded AVUT tunnel on port 47877, where the AVUT video payload contains a complete AVRM packet.
+
+The Quest MediaCodec decoder renders to a Surface backed by a SurfaceTexture. Native OpenXR GLES code updates that texture on the render thread and samples the left or right half into the corresponding OpenXR eye swapchain. A 2D SurfaceView preview remains available as a diagnostic mode.
+
+## Wi-Fi bring-up
 
 1. Build and install both APKs.
-2. Connect the phone and Quest to the same trusted Wi-Fi network.
-3. On the phone, start the Wi-Fi transport. This starts the control and media listeners.
-4. Tap **Start stereo test stream** on the phone.
-5. On Quest, enter the phone's local IP and tap **Connect video receiver**.
-6. The Quest preview should show a moving side-by-side chart with different left/right colors.
+2. Connect phone and Quest to the same trusted Wi-Fi network.
+3. On the phone choose Wi-Fi and tap Start selected transport. This starts control 47777, media 47778 and tracking 47779.
+4. Tap Start stereo test stream on the phone.
+5. On Quest enter the phone's local IP and tap Connect video preview (2D) for the fallback preview, or Start immersive OpenXR for stereo headset presentation.
+6. The control handshake is optional for the media test; it is a separate TCP channel.
 
-This procedure has not yet been run on physical devices. If it fails, capture the phone status text, Quest status text and Gradle build output.
+## USB bring-up
 
-## Initial packed-stereo convention
+1. Launch AndroidVR Client on Quest and wait until the USB tunnel endpoint is listening.
+2. Connect the phone as USB host with the agreed adapter/cable topology.
+3. Enable Quest Developer Mode and USB debugging; approve both permission prompts.
+4. Tap Connect Quest over USB (ADB) on the phone and wait for the tunnel-connected status.
+5. Tap Start stereo test stream on the phone.
+6. On Quest tap Start immersive OpenXR. The client selects the USB tunnel for video and tracking when the tunnel is connected.
 
-One H.264 frame contains both eyes side-by-side: total encoded width is twice the per-eye width, left eye occupies the left half, and right eye occupies the right half. The current preview shows both halves together. A future OpenXR compositor must crop/sample the corresponding half for each eye.
+The USB tunnel currently carries video and tracking, not the control handshake.
 
-## Required next integration
+## Packed-stereo convention
 
-1. Verify the test-video path on hardware and measure encoder/transport/decoder timing.
-2. Replace the test chart with a real PC/game frame source and a stereo compositor.
-3. Replace the temporary SurfaceView with a Surface/texture path owned by the OpenXR renderer.
-4. Submit the decoded left/right images through OpenXR stereo swapchains.
-5. Measure frame pacing, decode delay, dropped frames and end-to-end latency.
+One H.264 frame contains both eyes side-by-side: total encoded width is twice the per-eye width. Left eye occupies the left half; right eye occupies the right half. The OpenXR shader samples the matching half per eye. The AVRM metadata declares eye layout 2 (packed side-by-side) and codec 1 (H.264).
 
-Do not queue unbounded frames. If the receiver falls behind, discard stale non-key frames and request a fresh keyframe.
+## Remaining engineering work
+
+- Replace the synthetic test chart with a real PC/game capture source and runtime adapter.
+- Add clock synchronization, timestamp conversion, keyframe requests and bounded stale-frame dropping.
+- Measure frame pacing, dropped frames, decode delay and motion-to-photon latency.
+- Add authenticated/encrypted Wi-Fi transport and a USB control channel.
+- Verify codec formats, EGL sharing, OpenXR swapchain behavior and reconnect handling on actual devices.
+
+No physical build or device test has been performed yet.
