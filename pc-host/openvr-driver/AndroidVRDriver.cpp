@@ -184,7 +184,10 @@ public:
                 vr::VRScalarType_Absolute, vr::VRScalarUnits_NormalizedOneSided) != vr::VRInputError_None ||
             input->CreateScalarComponent(container, "/input/grip/value", &grip_,
                 vr::VRScalarType_Absolute, vr::VRScalarUnits_NormalizedOneSided) != vr::VRInputError_None ||
-            input->CreateVec2Component(container, "/input/thumbstick", &stick_) != vr::VRInputError_None ||
+            input->CreateScalarComponent(container, "/input/thumbstick/x", &stickX_,
+                vr::VRScalarType_Absolute, vr::VRScalarUnits_NormalizedTwoSided) != vr::VRInputError_None ||
+            input->CreateScalarComponent(container, "/input/thumbstick/y", &stickY_,
+                vr::VRScalarType_Absolute, vr::VRScalarUnits_NormalizedTwoSided) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, "/input/trigger/click", &triggerClick_) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, "/input/grip/click", &gripClick_) != vr::VRInputError_None ||
             input->CreateBooleanComponent(container, left_ ? "/input/x/click" : "/input/a/click", &primary_) != vr::VRInputError_None ||
@@ -221,7 +224,7 @@ public:
         if (!input) return;
         input->UpdateScalarComponent(trigger_, value.trigger, 0.0);
         input->UpdateScalarComponent(grip_, value.squeeze, 0.0);
-        input->UpdateVec2Component(stick_, value.stickX, value.stickY, 0.0);
+        input->UpdateScalarComponent(stickX_, value.stickX, 0.0);\n        input->UpdateScalarComponent(stickY_, value.stickY, 0.0);
         input->UpdateBooleanComponent(triggerClick_, value.trigger > 0.5f, 0.0);
         input->UpdateBooleanComponent(gripClick_, value.squeeze > 0.5f, 0.0);
         input->UpdateBooleanComponent(primary_, value.primary, 0.0);
@@ -235,7 +238,7 @@ private:
     bool left_ = false;
     std::uint32_t objectId_ = vr::k_unTrackedDeviceIndexInvalid;
     std::atomic<bool> active_{false};
-    vr::VRInputComponentHandle_t trigger_ = 0, grip_ = 0, stick_ = 0;
+    vr::VRInputComponentHandle_t trigger_ = 0, grip_ = 0, stickX_ = 0, stickY_ = 0;
     vr::VRInputComponentHandle_t triggerClick_ = 0, gripClick_ = 0;
     vr::VRInputComponentHandle_t primary_ = 0, secondary_ = 0, menu_ = 0, stickClick_ = 0;
 };
