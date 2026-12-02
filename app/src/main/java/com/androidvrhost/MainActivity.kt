@@ -3,6 +3,7 @@ package com.androidvrhost
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Typeface
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
@@ -11,12 +12,18 @@ import android.widget.Spinner
 import android.widget.TextView
 import com.androidvrhost.core.SessionState
 import com.androidvrhost.transport.TransportKind
+import com.androidvrhost.transport.UsbDiagnostics
+import com.androidvrhost.transport.WifiHostServer
+import java.net.Inet4Address
+import java.net.NetworkInterface
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var details: TextView
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
+    private var wifiServer: WifiHostServer? = null
+    private var lastMessage = "Start the Wi-Fi listener, then connect from AndroidVR Client on Quest."
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +42,9 @@ class MainActivity : Activity() {
             setTextColor(0xFFF2F5FA.toInt())
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
+
         page.addView(text("AndroidVR Host", 28f, true))
-        page.addView(text("Phone-powered VR host · v0.1.0", 14f).apply {
+        page.addView(text("Phone-powered VR host · v0.2.0", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
@@ -47,50 +55,115 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 22)
         }
         page.addView(details)
+
         page.addView(text("Connection", 20f, true))
         transportSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item, listOf("Wi-Fi", "USB"))
+                android.R.layout.simple_spinner_dropdown_item, listOf("Wi-Fi", "USB diagnostics"))
         }
         page.addView(transportSpinner)
+
         page.addView(Button(this).apply {
-            text = "Check connection"
-            setOnClickListener { checkSelectedTransport() }
+            text = "Start selected transport"
+            setOnClickListener { startSelectedTransport() }
         })
         page.addView(Button(this).apply {
-            text = "End session"
+            text = "Stop host"
             setOnClickListener {
+                wifiServer?.stop()
+                wifiServer = null
                 session = session.copy(state = SessionState.State.IDLE)
-                update("Session ended. No transport is active.")
+                lastMessage = "Host stopped."
+                refresh()
             }
         })
+
+        page.addView(text("Quest connection instructions", 20f, true).apply {
+            setPadding(0, 24, 0, 8)
+        })
+        page.addView(text(
+            "1. Put the phone and Quest on the same Wi-Fi network.\n" +
+            "2. Start the Wi-Fi listener.\n" +
+            "3. Enter the phone IP and port 47777 in AndroidVR Client.\n" +
+            "4. Keep this app open while testing.",
+            14f
+        ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+
         page.addView(text("Compatibility modules", 20f, true).apply {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "OpenXR: interface planned\nOpenVR: adapter planned\nOculus: adapter planned\nWine / Box64: not integrated\nVideo / tracking: not implemented",
-            14f).apply { setTextColor(0xFFB8C4D3.toInt()) })
-        page.addView(text("Diagnostics", 20f, true).apply { setPadding(0, 24, 0, 8) })
-        page.addView(text(
-            "This prototype does not claim a live Quest connection. The next milestone is a verified phone-to-Quest control channel and a stereo test scene.",
-            14f).apply { setTextColor(0xFFB8C4D3.toInt()) })
+            "OpenXR: remote bridge planned\nOpenVR: adapter planned\nOculus: adapter planned\n" +
+            "Wine / Box64: not integrated\nStereo video / tracking: not implemented",
+            14f
+        ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+
+        page.addView(text("Diagnostics", 20f, true).apply {
+            setPadding(0, 24, 0, 8)
+        })
         setContentView(ScrollView(this).apply { addView(page) })
+        refresh()
     }
 
-    private fun checkSelectedTransport() {
-        val kind = if (transportSpinner.selectedItemPosition == 0) TransportKind.WIFI else TransportKind.USB
-        session = session.copy(transport = kind, state = SessionState.State.DISCONNECTED)
-        update(when (kind) {
-            TransportKind.WIFI -> "Wi-Fi selected. Discovery and handshake are not implemented yet."
-            TransportKind.USB -> "USB selected. USB topology detection and transport are not implemented yet."
-        })
+    private fun startSelectedTransport() {
+        if (transportSpinner.selectedItemPosition == 0) {
+            if (wifiServer != null) {
+                lastMessage = "Wi-Fi listener is already running."
+                refresh()
+                return
+            }
+            session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
+            wifiServer = WifiHostServer { message ->
+                runOnUiThread {
+                    lastMessage = message
+                    session = session.copy(
+                        state = if (message.startsWith("Connected to")) SessionState.State.CONNECTED
+                        else if (message.contains("listening")) SessionState.State.DISCOVERING
+                        else if (message.contains("stopped")) SessionState.State.IDLE
+                        else session.state
+                    )
+                    refresh()
+                }
+            }.also { it.start() }
+            lastMessage = "Starting Wi-Fi listener on TCP port 47777…"
+            refresh()
+        } else {
+            session = session.copy(transport = TransportKind.USB, state = SessionState.State.DISCONNECTED)
+            lastMessage = "USB discovery only (not a data connection):\n" +
+                UsbDiagnostics.describeAttachedDevices(this)
+            refresh()
+        }
+    }
+
+    private fun phoneIpv4Addresses(): String {
+        return try {
+            val addresses = NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress && it.isSiteLocalAddress }
+                .map { it.hostAddress ?: "" }
+                .filter { it.isNotBlank() }
+            if (addresses.isEmpty()) "Not available" else addresses.joinToString()
+        } catch (_: Exception) {
+            "Unavailable"
+        }
     }
 
     private fun statusText() =
-        "Host: Android device\nTransport: Not selected\nSession: IDLE\nStreaming: Not implemented in v0.1"
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\n" +
+        "Transport: Not selected\nSession: IDLE"
 
-    private fun update(message: String) {
-        status.text = "HEADSET: NOT CONNECTED"
-        details.text = "Host: Android device\nTransport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$message"
+    private fun refresh() {
+        if (!::status.isInitialized || !::details.isInitialized) return
+        val connected = session.state == SessionState.State.CONNECTED
+        status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\n" +
+            "Transport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$lastMessage"
+    }
+
+    override fun onDestroy() {
+        wifiServer?.stop()
+        wifiServer = null
+        super.onDestroy()
     }
 }
