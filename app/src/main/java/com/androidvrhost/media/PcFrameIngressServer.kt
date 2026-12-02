@@ -9,6 +9,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** Accepts packed-stereo H.264 access units from a Windows PC runtime bridge. */
 class PcFrameIngressServer(
@@ -21,6 +23,8 @@ class PcFrameIngressServer(
     @Volatile private var client: Socket? = null
     @Volatile private var output: DataOutputStream? = null
     private val writeLock = Any()
+    private val trackingQueue = ArrayBlockingQueue<String>(4)
+    @Volatile private var writerThread: Thread? = null
     private var worker: Thread? = null
 
     fun start() {
@@ -59,7 +63,22 @@ class PcFrameIngressServer(
                             stream.write(ready.toByteArray(Charsets.UTF_8))
                             stream.flush()
                             output = stream
+                            trackingQueue.clear()
                             onStatus("PC runtime bridge connected: $backend")
+                            val writer = Thread({
+                                while (running && client === accepted) {
+                                    val sample = try {
+                                        trackingQueue.poll(100, TimeUnit.MILLISECONDS)
+                                    } catch (_: InterruptedException) {
+                                        break
+                                    } ?: continue
+                                    if (!writeTrackingPacket(stream, sample)) break
+                                }
+                            }, "AndroidVR-PC-Tracking-Writer").apply {
+                                isDaemon = true
+                                writerThread = this
+                                start()
+                            }
                             while (running && !accepted.isClosed) {
                                 val packet = readAvrmPacket(input)
                                 onFrame(packet.unit, packet.width, packet.height, packet.frameId)
@@ -71,6 +90,9 @@ class PcFrameIngressServer(
                             try { accepted.close() } catch (_: Exception) {}
                             if (client === accepted) client = null
                             output = null
+                            writer.interrupt()
+                            if (writerThread === writer) writerThread = null
+                            trackingQueue.clear()
                         }
                     }
                 }
@@ -137,11 +159,17 @@ class PcFrameIngressServer(
         )
     }
 
-    /** Sends Quest tracking JSON back to the connected PC runtime bridge. */
+    /** Queues Quest tracking JSON for the PC bridge without blocking the tracking receiver. */
     fun sendTracking(json: String): Boolean {
+        if (client == null || json.length > MAX_TRACKING_CHARS) return false
+        if (trackingQueue.offer(json)) return true
+        trackingQueue.poll()
+        return trackingQueue.offer(json)
+    }
+
+    private fun writeTrackingPacket(stream: DataOutputStream, json: String): Boolean {
         val bytes = json.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_TRACKING_BYTES) return false
-        val stream = output ?: return false
         return synchronized(writeLock) {
             try {
                 stream.writeInt(AVTR_MAGIC)
@@ -163,6 +191,8 @@ class PcFrameIngressServer(
         running = false
         try { client?.close() } catch (_: Exception) {}
         try { server?.close() } catch (_: Exception) {}
+        writerThread?.interrupt()
+        trackingQueue.clear()
         worker?.interrupt()
         worker = null
     }
@@ -173,6 +203,7 @@ class PcFrameIngressServer(
         private const val AVTR_MAGIC = 0x41565452
         private const val CHANNEL_TRACKING = 3
         private const val MAX_TRACKING_BYTES = 32 * 1024
+        private const val MAX_TRACKING_CHARS = 32 * 1024
         private const val VERSION = 1
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
