@@ -22,7 +22,8 @@ class MediaTcpServer(
     private var worker: Thread? = null
     @Volatile private var writerThread: Thread? = null
     private val sequence = AtomicLong(0)
-    private val queue = ArrayBlockingQueue<ByteArray>(4)
+    private data class OutboundPacket(val bytes: ByteArray, val priority: Boolean)
+    private val queue = ArrayBlockingQueue<OutboundPacket>(4)
     private val queueLock = Any()
     @Volatile private var cachedCodecConfig: CodecConfig? = null
 
@@ -45,10 +46,10 @@ class MediaTcpServer(
                             client = accepted
                             queue.clear()
                             cachedCodecConfig?.let { cached ->
-                                queue.offer(encodePacket(
+                                queue.offer(OutboundPacket(encodePacket(
                                     EncodedAccessUnit(cached.bytes, 0L, 2),
                                     cached.width, cached.height, 0L
-                                ))
+                                ), true))
                             }
                         }
                         onStatus("Media receiver connected")
@@ -60,7 +61,7 @@ class MediaTcpServer(
                                     } catch (_: InterruptedException) {
                                         break
                                     } ?: continue
-                                    stream.write(packet)
+                                    stream.write(packet.bytes)
                                     stream.flush()
                                 }
                             } catch (error: Exception) {
@@ -113,10 +114,26 @@ class MediaTcpServer(
         val packet = encodePacket(frame, width, height, frameId)
         synchronized(queueLock) {
             if (!running || client == null) return false
-            if (queue.offer(packet)) return true
             val codecConfig = (frame.flags and FLAG_CODEC_CONFIG) != 0
-            if (codecConfig) queue.clear() else queue.poll()
-            return queue.offer(packet)
+            val keyFrame = (frame.flags and FLAG_KEY_FRAME) != 0
+            val outbound = OutboundPacket(packet, codecConfig || keyFrame)
+            if (queue.offer(outbound)) return true
+            if (codecConfig) {
+                queue.clear()
+                return queue.offer(outbound)
+            }
+            val iterator = queue.iterator()
+            var removed = false
+            while (iterator.hasNext()) {
+                val queued = iterator.next()
+                if (!queued.priority) {
+                    queue.remove(queued)
+                    removed = true
+                    break
+                }
+            }
+            if (!removed) return false
+            return queue.offer(outbound)
         }
     }
 
