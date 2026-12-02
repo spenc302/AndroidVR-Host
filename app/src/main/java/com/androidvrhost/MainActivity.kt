@@ -332,7 +332,6 @@ class MainActivity : Activity() {
                                     state = SessionState.State.CONNECTED
                                 )
                                 mediaPipeline?.requestKeyFrame()
-                                
                                 lastMessage = "ADB authenticated and USB tunnel connected. " +
                                     "Start the stereo test stream to send H.264 to Quest."
                                 refresh()
@@ -394,7 +393,6 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (message.startsWith("Media receiver connected")) {
                         mediaPipeline?.requestKeyFrame()
-                        
                     }
                     lastMessage = message
                     refresh()
@@ -487,7 +485,6 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (message.startsWith("Media receiver connected")) {
                             mediaPipeline?.requestKeyFrame()
-                            
                         }
                         lastMessage = message
                         refresh()
