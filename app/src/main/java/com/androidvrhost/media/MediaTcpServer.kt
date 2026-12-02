@@ -59,6 +59,10 @@ class MediaTcpServer(
 
     @Volatile private var serverSocket: ServerSocket? = null
 
+    /** Sends the encoder's SPS/PPS bytes before the first keyframe when available. */
+    fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int): Boolean =
+        sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L)
+
     /** Returns false when no receiver is connected or a frame could not be sent. */
     @Synchronized
     fun sendFrame(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
