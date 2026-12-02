@@ -3,6 +3,8 @@ project(androidvr_pc_transport LANGUAGES CXX)
 
 option(ANDROIDVR_ENABLE_OPENVR "Build the optional SteamVR mirror capture module" OFF)
 set(ANDROIDVR_OPENVR_SDK_ROOT "" CACHE PATH "Root of the Valve OpenVR SDK")
+option(ANDROIDVR_ENABLE_OCULUS_PC "Build the optional Oculus PC mirror capture module" OFF)
+set(ANDROIDVR_OCULUS_SDK_ROOT "" CACHE PATH "Root of the Oculus PC SDK")
 
 add_library(androidvr_avrm STATIC
     src/AvrmClient.cpp
@@ -61,4 +63,31 @@ if(ANDROIDVR_ENABLE_OPENVR)
     target_compile_definitions(androidvr_openvr_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_openvr_host PRIVATE
         androidvr_avrm androidvr_media_foundation androidvr_openvr_capture)
+endif()
+
+if(ANDROIDVR_ENABLE_OCULUS_PC)
+    if(NOT WIN32)
+        message(FATAL_ERROR "The Oculus PC mirror capture adapter is Windows-only.")
+    endif()
+    find_path(ANDROIDVR_OCULUS_INCLUDE_DIR OVR_CAPI.h
+        HINTS
+            "${ANDROIDVR_OCULUS_SDK_ROOT}/LibOVR/Include"
+            "${ANDROIDVR_OCULUS_SDK_ROOT}/Include"
+        REQUIRED
+    )
+    find_library(ANDROIDVR_OCULUS_LIBRARY LibOVR
+        HINTS
+            "${ANDROIDVR_OCULUS_SDK_ROOT}/LibOVR/Lib/Windows/x64/Release"
+            "${ANDROIDVR_OCULUS_SDK_ROOT}/Lib/Windows/x64/Release"
+        REQUIRED
+    )
+    add_library(androidvr_oculus_capture STATIC
+        src/OculusPcMirrorCapture.cpp
+    )
+    target_include_directories(androidvr_oculus_capture
+        PUBLIC include "${ANDROIDVR_OCULUS_INCLUDE_DIR}")
+    target_compile_features(androidvr_oculus_capture PUBLIC cxx_std_17)
+    target_compile_definitions(androidvr_oculus_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(androidvr_oculus_capture
+        PUBLIC "${ANDROIDVR_OCULUS_LIBRARY}" d3d11 dxgi)
 endif()
