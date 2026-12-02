@@ -14,6 +14,7 @@ import com.androidvrhost.core.SessionState
 import com.androidvrhost.transport.TransportKind
 import com.androidvrhost.transport.UsbDiagnostics
 import com.androidvrhost.transport.WifiHostServer
+import com.androidvrhost.media.MediaTcpServer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -24,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
     private var wifiServer: WifiHostServer? = null
+    private var mediaServer: MediaTcpServer? = null
     private var lastMessage = "Start the Wi-Fi listener, then connect from AndroidVR Client on Quest."
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +75,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 wifiServer?.stop()
                 wifiServer = null
+                mediaServer?.stop()
+                mediaServer = null
                 session = session.copy(state = SessionState.State.IDLE)
                 lastMessage = "Host stopped."
                 refresh()
@@ -116,6 +120,10 @@ class MainActivity : Activity() {
             wifiServer?.stop()
             wifiServer = null
             session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
+            mediaServer?.stop()
+            mediaServer = MediaTcpServer { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }.also { it.start() }
             wifiServer = WifiHostServer { message ->
                 runOnUiThread {
                     lastMessage = message
@@ -155,7 +163,7 @@ class MainActivity : Activity() {
     }
 
     private fun statusText() =
-        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\n" +
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\n" +
         "Transport: Not selected\nSession: IDLE"
 
     private fun refresh() {
@@ -169,6 +177,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         wifiServer?.stop()
         wifiServer = null
+        mediaServer?.stop()
+        mediaServer = null
         super.onDestroy()
     }
 }
