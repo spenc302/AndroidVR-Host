@@ -221,6 +221,7 @@ class QuestClientActivity : Activity() {
                             .put("type", "pong")
                             .put("timestamp_ms", message.optLong("timestamp_ms")))
                         "stop_stream" -> setStatus("Host stopped the stream.")
+                        "haptic" -> handleHapticControl(message)
                     }
                 }
                 if (connected) setStatus("Host connection closed.")
@@ -421,6 +422,7 @@ class QuestClientActivity : Activity() {
                             .put("head_pose")
                             .put("touch_controllers")
                             .put("hand_tracking")
+                            .put("haptics")
                         usbTunnelServer?.sendControl(
                             JSONObject()
                                 .put("type", "hello_ack")
@@ -439,6 +441,7 @@ class QuestClientActivity : Activity() {
                     JSONObject().put("type", "pong").put("nonce", control.optLong("nonce")).toString()
                 )
                 "session_start" -> setStatus("USB control request received; start OpenXR from the Quest client.")
+                "haptic" -> handleHapticControl(control)
                 else -> setStatus("USB control message received: " + control.optString("type"))
             }
         } catch (error: Exception) {
@@ -464,6 +467,18 @@ class QuestClientActivity : Activity() {
         } catch (error: Exception) {
             setStatus("USB video packet error: " + (error.message ?: "invalid packet"))
         }
+    }
+
+    private fun handleHapticControl(control: JSONObject) {
+        val hand = control.optString("hand")
+        val amplitude = control.optDouble("amplitude", -1.0).toFloat()
+        val durationNs = control.optLong("duration_ns", 0L)
+        val frequencyHz = control.optDouble("frequency_hz", 0.0).toFloat()
+        val applied = runCatching {
+            OpenXrProbe.applyHaptic(hand, amplitude, durationNs, frequencyHz)
+        }.getOrDefault(false)
+        setStatus(if (applied) "Haptic pulse sent to $hand controller."
+            else "Haptic request ignored: OpenXR session or controller is not ready.")
     }
 
     fun onNativeTrackingSample(json: String) {
