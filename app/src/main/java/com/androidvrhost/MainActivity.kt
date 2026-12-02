@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
-                "XR compatibility: a native shared session service is being built; OpenXR is the first runtime target\n" +
+                "Runtime service: Android Binder/AIDL control plane now handles app lifecycle and latest Quest tracking; not a full OpenXR runtime yet\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
                 "Media: Android H.264 test encoder plus Wi-Fi and phone-host USB transport source implemented\n" +
                 "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
