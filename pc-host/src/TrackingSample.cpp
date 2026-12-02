@@ -225,7 +225,6 @@ bool parseTrackingSample(const std::string& json, TrackingSample& sample) {
         type->string != "tracking_sample") return false;
 
     TrackingSample parsed;
-    float timeValue = 0.0f;
     const auto* time = member(root, "time_ns");
     if (!time || time->type != JsonValue::Type::Number ||
         time->number < 0 || time->number > 9.0e18) return false;
