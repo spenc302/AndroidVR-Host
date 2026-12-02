@@ -15,8 +15,8 @@ data class EncodedAccessUnit(
 )
 
 /**
- * Surface-input H.264 encoder. A renderer must draw packed side-by-side stereo
- * into [inputSurface]; this class only performs hardware codec setup/draining.
+ * Surface-input H.264 encoder. A renderer or MediaProjection source writes into
+ * [inputSurface]; this class performs hardware codec setup and output draining.
  */
 class H264SurfaceEncoder(
     private val width: Int,
@@ -119,7 +119,7 @@ class H264SurfaceEncoder(
     }
 
     fun requestKeyFrame() {
-        if (!running) return
+        if (codec == null) return
         try {
             codec?.setParameters(Bundle().apply {
                 putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
