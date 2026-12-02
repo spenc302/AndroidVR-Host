@@ -268,12 +268,35 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
-                "Runtime service: Android Binder/AIDL control plane now handles app lifecycle and latest Quest tracking; not a full OpenXR runtime yet\n" +
+                "Runtime service: validated tracking, per-eye view data, controller actions, recentering and haptics; not a full OpenXR runtime yet\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
                 "Media: synthetic stereo chart plus user-consented mono phone-screen mirroring over Wi-Fi or USB\n" +
                 "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+        page.addView(Button(this).apply {
+            text = "Recenter Quest tracking"
+            setOnClickListener {
+                val result = runCatching { runtimeSession?.recenterTracking()
+                    ?: error("Runtime session service is not connected") }
+                lastMessage = if (result.isSuccess) {
+                    "Tracking origin recentered using the latest valid Quest head pose."
+                } else {
+                    "Unable to recenter: ${result.exceptionOrNull()?.message ?: "tracking unavailable"}"
+                }
+                refresh()
+            }
+        })
+        page.addView(Button(this).apply {
+            text = "Clear tracking recenter"
+            setOnClickListener {
+                val result = runCatching { runtimeSession?.clearTrackingRecenter()
+                    ?: error("Runtime session service is not connected") }
+                lastMessage = if (result.isSuccess) "Tracking origin reset to the Quest LOCAL space."
+                    else "Unable to reset tracking origin: ${result.exceptionOrNull()?.message ?: "service unavailable"}"
+                refresh()
+            }
+        })
 
         page.addView(text("Android app library", 20f, true).apply {
             setPadding(0, 24, 0, 8)
