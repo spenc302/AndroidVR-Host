@@ -409,7 +409,8 @@ class MainActivity : Activity() {
             }.also { it.start() }
         }
         else if (mediaServer?.isRunning == false) mediaServer?.start()
-        if (trackingServer == null) {
+        if (trackingServer?.isRunning != true) {
+            trackingServer?.stop()
             trackingServer = TrackingTcpServer(
                 onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
             ) { message ->
