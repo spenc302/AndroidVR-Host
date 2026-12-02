@@ -51,14 +51,14 @@ class MediaTcpClient {
                 val codec = input.readUnsignedByte()
                 input.readUnsignedShort() // reserved
                 require(width > 0 && height > 0) { "Invalid video dimensions" }
-                require(eyeMode == EYE_PACKED_STEREO) { "Unsupported eye layout: $eyeMode" }
+                require(eyeMode == EYE_MONO || eyeMode == EYE_PACKED_STEREO) { "Unsupported eye layout: $eyeMode" }
                 require(codec == CODEC_H264) { "Unsupported video codec: $codec" }
 
                 val dataLength = payloadLength - VIDEO_METADATA_BYTES
                 val bytes = ByteArray(dataLength)
                 input.readFully(bytes)
                 onFrame(VideoAccessUnit(
-                    frameId, ptsNs, width, height, true, codec,
+                    frameId, ptsNs, width, height, eyeMode == EYE_PACKED_STEREO, codec,
                     (flags and FLAG_KEY_FRAME) != 0,
                     (flags and FLAG_CODEC_CONFIG) != 0, bytes
                 ))
@@ -116,6 +116,7 @@ class MediaTcpClient {
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
         private const val FLAG_CODEC_CONFIG = 2
+        private const val EYE_MONO = 1
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val HEADER_BYTES = 20
