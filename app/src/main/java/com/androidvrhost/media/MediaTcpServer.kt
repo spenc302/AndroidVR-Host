@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -43,6 +44,8 @@ class MediaTcpServer(
                         val accepted = server.accept()
                         accepted.tcpNoDelay = true
                         accepted.keepAlive = true
+                        accepted.soTimeout = 1_000
+                        var monitor: Thread? = null
                         val stream = accepted.getOutputStream()
                         synchronized(queueLock) {
                             client = accepted
@@ -55,6 +58,26 @@ class MediaTcpServer(
                             }
                         }
                         onStatus("Media receiver connected")
+                        monitor = Thread({
+                            try {
+                                val input = accepted.getInputStream()
+                                while (running && !accepted.isClosed) {
+                                    try {
+                                        if (input.read() < 0) break
+                                        onStatus("Unexpected inbound data on media-only socket")
+                                        break
+                                    } catch (_: SocketTimeoutException) {
+                                        // No client-to-host media messages are defined yet.
+                                    }
+                                }
+                            } catch (_: Exception) {
+                            } finally {
+                                try { accepted.close() } catch (_: Exception) {}
+                            }
+                        }, "AndroidVR-Media-Disconnect-Monitor").apply {
+                            isDaemon = true
+                            start()
+                        }
                         val writer = Thread({
                             try {
                                 while (running && client === accepted && !accepted.isClosed) {
@@ -82,6 +105,7 @@ class MediaTcpServer(
                             Thread.currentThread().interrupt()
                         } finally {
                             writer.interrupt()
+                            monitor?.interrupt()
                             if (writerThread === writer) writerThread = null
                             try { accepted.close() } catch (_: Exception) {}
                             synchronized(queueLock) {
