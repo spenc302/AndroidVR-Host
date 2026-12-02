@@ -36,6 +36,8 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
+import com.androidvrhost.runtime.LocalRuntimeIpcServer
+import com.androidvrhost.runtime.RuntimeIpcCredentials
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -45,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
+    private var runtimeIpcServer: LocalRuntimeIpcServer? = null
+    private lateinit var runtimeIpcToken: String
     @Volatile private var wifiControlConnected = false
     private var wifiServer: WifiHostServer? = null
     private var trackingServer: TrackingTcpServer? = null
@@ -93,6 +97,8 @@ class MainActivity : Activity() {
             registerReceiver(usbPermissionReceiver, filter)
         }
         usbReceiverRegistered = true
+        runtimeIpcToken = RuntimeIpcCredentials.getOrCreate(this)
+        ensureRuntimeIpcServer()
         render()
     }
 
@@ -156,6 +162,7 @@ class MainActivity : Activity() {
                 trackingServer = null
                 mediaServer?.stop()
                 mediaServer = null
+                runtimeIpcServer?.stop()
                 session = session.copy(state = SessionState.State.IDLE)
                 lastMessage = "Host stopped."
                 refresh()
@@ -182,9 +189,16 @@ class MainActivity : Activity() {
             "Game API compatibility: OpenXR, OpenVR and Oculus PC adapters are planned together on one shared phone-side session service; not implemented yet\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
                 "Media: Android H.264 test encoder plus Wi-Fi and ADB USB transport source implemented\n" +
+                "Local runtime IPC: 127.0.0.1:47780 (loopback only) · token shown below\n" +
                 "Real game rendering: Winlator/Wine integration and eye-image capture are the next major development stage",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+
+        page.addView(text("Runtime IPC pairing", 16f, true).apply { setPadding(0, 12, 0, 4) })
+        page.addView(text("Endpoint: 127.0.0.1:47780\\nToken: $runtimeIpcToken\\nThe token is for the phone-side compatibility environment. The socket is not exposed to Wi-Fi.", 12f).apply {
+            setTextColor(0xFF9EADBF.toInt())
+            setTextIsSelectable(true)
+        })
 
         page.addView(text("Diagnostics", 20f, true).apply {
             setPadding(0, 24, 0, 8)
@@ -262,7 +276,7 @@ class MainActivity : Activity() {
                         try {
                             val tunnel = UsbTunnelClient(
                                 onTracking = { sample ->
-                                    
+                                    runtimeIpcServer?.updateTrackingSample(sample)
                                     val now = System.currentTimeMillis()
                                     if (now - lastUsbTrackingUiUpdateMs >= 1_000L) {
                                         lastUsbTrackingUiUpdateMs = now
@@ -438,6 +452,14 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun ensureRuntimeIpcServer() {
+        if (runtimeIpcServer?.isRunning == true) return
+        runtimeIpcServer?.stop()
+        runtimeIpcServer = LocalRuntimeIpcServer(runtimeIpcToken) { message ->
+            runOnUiThread { lastMessage = message; refresh() }
+        }.also { it.start() }
+    }
+
     private fun stopStereoTestStream() {
         testPatternRenderer?.stop()
         testPatternRenderer = null
@@ -466,6 +488,7 @@ class MainActivity : Activity() {
     }
 
     private fun startSelectedTransport() {
+        ensureRuntimeIpcServer()
         if (transportSpinner.selectedItemPosition == 0) {
             if (wifiServer?.isRunning == true && session.state != SessionState.State.ERROR) {
                 lastMessage = "Wi-Fi listener is already running."
@@ -493,7 +516,7 @@ class MainActivity : Activity() {
             } else if (mediaServer?.isRunning == false) mediaServer?.start()
             trackingServer?.stop()
             trackingServer = TrackingTcpServer(
-                onSample = { _ -> }
+                onSample = { sample -> runtimeIpcServer?.updateTrackingSample(sample) }
             ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
@@ -581,6 +604,8 @@ class MainActivity : Activity() {
         trackingServer = null
         mediaServer?.stop()
         mediaServer = null
+        runtimeIpcServer?.stop()
+        runtimeIpcServer = null
         if (usbReceiverRegistered) {
             try { unregisterReceiver(usbPermissionReceiver) } catch (_: Exception) {}
             usbReceiverRegistered = false
