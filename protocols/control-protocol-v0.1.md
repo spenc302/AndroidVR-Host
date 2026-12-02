@@ -25,14 +25,16 @@ Host -> Quest:
 Quest -> Host:
 `{"type":"pong","timestamp_ms":1730000000000}`
 
-## Session lifecycle (reserved)
+## Session lifecycle and output control
 - create_session
 - session_ready
 - start_stream
 - stop_stream
 - session_error
 - goodbye
+- haptic: `{\"type\":\"haptic\",\"hand\":\"left|right\",\"amplitude\":0.0,\"duration_ns\":10000000,\"frequency_hz\":0.0}`. Amplitude is 0-1, duration is nanoseconds (maximum 2 seconds), and frequency 0 requests the runtime default.
 
+## Reserved future commands
 ## Tracking (planned)
 Pose packets include monotonic timestamp, coordinate-space ID, head pose, left/right controller poses and validity flags. Units are meters; coordinate convention and conversion rules must be fixed in the Quest client before implementation.
 
