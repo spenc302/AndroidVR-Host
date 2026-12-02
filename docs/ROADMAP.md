@@ -1,71 +1,66 @@
 # Roadmap
 
-Checkboxes distinguish source implementation from physical verification. A checked source item is not a claim that the feature has been built or tested on hardware.
+Checkboxes distinguish source implementation from physical verification. A checked source item is not a claim that the feature has been built or tested.
 
-## v0.1 — Foundation
-- [x] Android host and Quest companion project structure
-- [x] Wi-Fi and USB transport contracts
+## v0.1 — Android/Quest foundation
+- [x] Android phone host and Quest companion project structure
+- [x] Wi-Fi and phone-host USB transport foundations
 - [x] Versioned control/media protocol drafts
-- [x] OpenXR/OpenVR/Oculus compatibility boundaries
-
-## v0.2 — Control and runtime discovery
-- [x] Phone TCP control listener on port 47777
-- [x] Quest hello/ack/session-ready handshake and heartbeat
-- [x] USB device enumeration diagnostics
-- [x] Khronos Android OpenXR loader and CMake/Prefab integration
-- [x] Native Android loader initialization and HMD/view discovery
+- [x] Quest native OpenXR loader/session source
 - [ ] Compile and install both APKs
-- [ ] Verify Wi-Fi control handshake on the actual devices
-- [ ] Add authenticated pairing and encrypted Wi-Fi transport
+- [ ] Verify Wi-Fi and USB on actual devices
 
-## v0.3 — Phone-host USB data
-- [x] Fixed topology: phone is USB host; Quest is downstream USB device
-- [x] Direct Android USB-host ADB integration using Kadb 2.1.5
-- [x] Persist ADB host identity in app-private storage
-- [x] Request Android USB permission and authenticate against Quest debugging authorization
-- [x] Keep ADB session open and forward phone TCP 47877 to Quest TCP 47877
-- [x] Quest-side USB tunnel listener and versioned AVUT envelope
-- [x] H.264 video phone-to-Quest over ADB forwarding
-- [x] Tracking Quest-to-phone over the same full-duplex ADB tunnel
-- [x] Add USB control handshake, ping/pong and OpenXR session-state messages
-- [ ] Verify USB tunnel on the actual hub/cables/headset
-- [ ] Verify adapter downstream power is sufficient to charge Quest during use
+## v0.2 — Quest headset client
+- [x] Quest OpenXR session lifecycle and stereo swapchains
+- [x] H.264 decode-to-SurfaceTexture path
+- [x] Packed side-by-side stereo presentation
+- [x] Head/controller tracking and optional hand-joint sampling
+- [ ] Verify stereo separation, frame pacing and tracking on Quest 2
+- [ ] Add synchronized clocks and coordinate calibration
+- [ ] Add haptic return path
 
-## v0.4 — Stereo video and immersive presentation
-- [x] H.264 surface-input encoder and decoder adapters
-- [x] Packed side-by-side stereo metadata and AVRM packet envelope
-- [x] Phone GLES test chart with distinct left/right images
-- [x] Wi-Fi media TCP server/client on port 47778
-- [x] ADB USB media tunnel
-- [x] Quest decoder output to SurfaceTexture
-- [x] OpenXR GLES session, frame loop and per-eye color swapchains
-- [x] Render decoded left/right halves into matching OpenXR eye swapchains
-- [x] PC H.264 ingress on phone TCP 47780
-- [x] Windows-side AVRM transport client and runtime-capture adapter interface
-- [x] Quest tracking return channel to PC bridge over AVTR
-- [x] Add initial SteamVR virtual HMD/controller, tracking-input and IVRVirtualDisplay source (not built or validated)
-- [x] Add Media Foundation H.264 encoding and SteamVR package scaffolding (not built or validated)
-- [ ] Compile and validate SteamVR driver, shared-texture capture and end-to-end streaming
-- [ ] Compile and test the complete Wi-Fi and USB paths
-- [ ] Add frame pacing, keyframe recovery, clock sync and latency metrics
+## v0.3 — Phone transport and media
+- [x] Wi-Fi control/video/tracking source
+- [x] Phone-host ADB USB tunnel source (phone host, Quest downstream device)
+- [x] Full-duplex video and tracking tunnel framing
+- [x] Android MediaCodec H.264 synthetic test stream
+- [ ] Verify USB topology, data flow and downstream power
+- [ ] Verify Wi-Fi/USB reconnect and simultaneous readiness
+- [ ] Add authenticated pairing and encrypted transport
+- [ ] Add bitrate adaptation, telemetry and robust frame pacing
 
-## v0.5 — Tracking and input
-- [x] Enable XR_EXT_hand_tracking when advertised
-- [x] Create left/right hand trackers and locate all hand joints
-- [x] Sample head pose from the OpenXR view space
-- [x] Create Oculus Touch interaction profile bindings
-- [x] Sample grip pose, trigger, squeeze, thumbstick and button states
-- [x] Send tracking samples to phone over Wi-Fi or USB
-- [ ] Verify head/controller/hand data on Quest 2
-- [ ] Validate coordinate transforms and clock offset on device
+## v0.4 — Android game compatibility foundation
+- [ ] Document and integrate the chosen Winlator/Wine/Box64 environment
+- [ ] Define game launch/session lifecycle and per-game configuration
+- [ ] Establish a local IPC protocol between compatibility processes and Android host
+- [ ] Define common XR session service, clock model and coordinate spaces
+- [ ] Establish a first real-game graphics capture path
 
-## Later — PC runtime compatibility
-- [ ] Build and validate the SteamVR virtual HMD/controller driver and IVRVirtualDisplay frame path
-- [ ] Add haptic return and SteamVR skeletal hand input
-- [ ] Add native OpenXR API-layer support for runtimes other than SteamVR
-- [ ] Add native Oculus PC runtime/device integration
-- [ ] Add runtime selection and capability negotiation
-- [ ] Add audio transport, adaptive bitrate, clock synchronization and latency telemetry
-- [ ] Add authentication and encrypted transport
+## v0.5 — OpenXR compatibility bridge
+- [ ] Choose Monado adaptation versus a purpose-built Wine-loadable OpenXR runtime bridge
+- [ ] Implement runtime discovery/loading inside the compatibility environment
+- [ ] Expose virtual HMD views and Quest-derived 6DoF poses
+- [ ] Implement a minimal action/controller input set
+- [ ] Receive real eye swapchain images and route them to Android MediaCodec
+- [ ] Run one selected OpenXR PCVR title on the phone and present it on Quest
 
-The SteamVR driver source now registers a virtual HMD, two Touch-compatible controllers and a virtual display redirect. It remains unbuilt and unvalidated. OpenXR games can use this route when SteamVR is selected as their active OpenXR runtime; native Oculus PC runtime support remains separate.
+## v0.6 — OpenVR compatibility
+- [ ] Map required OpenVR device, pose, input and compositor APIs onto the common service
+- [ ] Add haptic return
+- [ ] Validate a selected OpenVR title running on the phone
+
+## v0.7 — Oculus PC API compatibility
+- [ ] Identify the API surface required by target games
+- [ ] Implement the Oculus PC compatibility shim on the common service
+- [ ] Validate a selected title without an Oculus PC runtime or desktop PC
+
+## Later — performance and broad compatibility
+- [ ] GPU-sharing fast path and safe copy/readback fallback
+- [ ] Dynamic resolution and adaptive bitrate
+- [ ] Audio transport
+- [ ] Robust session recovery and per-game profiles
+- [ ] Expand graphics/API/game compatibility based on measured results
+
+## Legacy experiment — not on the product critical path
+
+The `pc-host/` Windows capture/SteamVR driver work is retained for reference only. It is not required, is not a dependency, and is not the intended way to run PCVR games. No new Windows-PC streaming work should be added unless the product goal changes.
