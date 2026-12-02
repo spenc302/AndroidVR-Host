@@ -14,6 +14,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import com.flyfishxu.kadb.usb.KadbUsb
 import com.flyfishxu.kadb.cert.KadbCert
 import com.flyfishxu.kadb.cert.OkioFilePrivateKeyStore
@@ -393,16 +394,24 @@ class MainActivity : Activity() {
                                     }
                                 },
                                 onControl = { message ->
-                                    runOnUiThread {
-                                        val control = runCatching { JSONObject(message) }.getOrNull()
-                                        lastMessage = when (control?.optString("type")) {
-                                            "hello_ack" -> "USB control channel ready; Quest capabilities received."
-                                            "session_ready" -> "Quest OpenXR session is active over USB."
-                                            "session_stopped" -> "Quest OpenXR session stopped."
-                                            "pong" -> "USB control heartbeat received."
-                                            else -> "USB control: " + (control?.optString("type") ?: "invalid message")
+                                    val control = runCatching { JSONObject(message) }.getOrNull()
+                                    if (control?.optString("type") == "clock_pong") {
+                                        recordClockSyncFromQuest(
+                                            control.optLong("host_send_ns", -1L),
+                                            control.optLong("quest_receive_ns", -1L),
+                                            control.optLong("quest_send_ns", -1L)
+                                        )
+                                    } else {
+                                        runOnUiThread {
+                                            lastMessage = when (control?.optString("type")) {
+                                                "hello_ack" -> "USB control channel ready; Quest capabilities received."
+                                                "session_ready" -> "Quest OpenXR session is active over USB."
+                                                "session_stopped" -> "Quest OpenXR session stopped."
+                                                "pong" -> "USB control heartbeat received."
+                                                else -> "USB control: " + (control?.optString("type") ?: "invalid message")
+                                            }
+                                            refresh()
                                         }
-                                        refresh()
                                     }
                                 },
                                 onStatus = { message ->
@@ -560,6 +569,15 @@ class MainActivity : Activity() {
             lastMessage = "Unable to start stereo test stream: ${error.message ?: error.javaClass.simpleName}"
         }
         refresh()
+    }
+
+    private fun recordClockSyncFromQuest(hostSendNs: Long, questReceiveNs: Long, questSendNs: Long) {
+        val hostReceiveNs = SystemClock.elapsedRealtimeNanos()
+        if (hostSendNs < 0L || questReceiveNs < 0L || questSendNs < questReceiveNs || hostReceiveNs < hostSendNs) return
+        val roundTripNs = (hostReceiveNs - hostSendNs) - (questSendNs - questReceiveNs)
+        if (roundTripNs !in 0L..500_000_000L) return
+        val offsetNs = ((questReceiveNs - hostSendNs) + (questSendNs - hostReceiveNs)) / 2L
+        publishClockSync(offsetNs, roundTripNs)
     }
 
     private fun publishClockSync(offsetNs: Long, roundTripNs: Long) {
