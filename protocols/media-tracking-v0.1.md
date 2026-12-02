@@ -66,12 +66,12 @@ Big-endian fixed 12-byte envelope:
 ADB forwards phone localhost:47877 to the Quest companion's local TCP 47877. The tunnel uses a big-endian 12-byte envelope:
 - 4 bytes magic: AVUT
 - 1 byte version (1)
-- 1 byte channel (1=ready, 2=video, 3=tracking)
+- 1 byte channel (1=ready, 2=video, 3=tracking, 4=control)
 - 2 bytes reserved
 - 4 bytes payload length (maximum 8 MiB)
 - payload
 
-The Quest sends channel 1 with ANDROIDVR_USB_READY. Channel 2 payload is one complete AVRM packet. Channel 3 payload is one UTF-8 tracking JSON sample. The connection is full-duplex: phone sends video, Quest sends tracking.
+The Quest sends channel 1 with ANDROIDVR_USB_READY. Channel 2 payload is one complete AVRM packet. Channel 3 payload is one UTF-8 tracking JSON sample. Channel 4 carries UTF-8 control JSON in both directions, including hello/hello_ack, ping/pong and session_ready/session_stopped. The connection is full-duplex: phone sends video/control, Quest sends tracking/control.
 
 ## Tracking JSON
 
