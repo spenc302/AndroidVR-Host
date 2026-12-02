@@ -38,6 +38,7 @@ class QuestClientActivity : Activity() {
     @Volatile private var socket: Socket? = null
     @Volatile private var connected = false
     @Volatile private var mediaRunning = false
+    @Volatile private var mediaGeneration = 0L
     @Volatile private var mediaClient: MediaTcpClient? = null
     @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
     @Volatile private var xrVideoSurface: Surface? = null
@@ -249,6 +250,7 @@ class QuestClientActivity : Activity() {
         }
         val client = MediaTcpClient()
         mediaClient = client
+        val generation = ++mediaGeneration
         mediaRunning = true
         setStatus("Connecting to media preview at $host:$MEDIA_PORT…")
         mediaExecutor.execute {
@@ -268,16 +270,20 @@ class QuestClientActivity : Activity() {
                     active.renderAvailable()
                 }
             } catch (e: Exception) {
-                if (mediaRunning) setStatus("Media preview stopped: ${e.message ?: "connection error"}")
+                if (mediaRunning && generation == mediaGeneration) {
+                    setStatus("Media preview stopped: ${e.message ?: "connection error"}")
+                }
             } finally {
                 decoder?.stop()
-                mediaRunning = false
+                if (generation == mediaGeneration) mediaRunning = false
                 if (mediaClient === client) mediaClient = null
             }
         }
     }
 
     private fun stopMediaReceiver() {
+        mediaGeneration++
+        mediaGeneration++
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
@@ -340,9 +346,10 @@ class QuestClientActivity : Activity() {
     private fun startOpenXrMediaReceiver(surface: Surface) {
         val host = addressInput.text.toString().trim()
         if (host.isBlank() || mediaRunning) return
+        val generation = ++mediaGeneration
         mediaRunning = true
         mediaExecutor.execute {
-            while (mediaRunning && !Thread.currentThread().isInterrupted) {
+            while (mediaRunning && generation == mediaGeneration && !Thread.currentThread().isInterrupted) {
                 val client = MediaTcpClient()
                 mediaClient = client
                 var decoder: H264SurfaceDecoder? = null
@@ -364,7 +371,7 @@ class QuestClientActivity : Activity() {
                         }
                     }
                 } catch (error: Exception) {
-                    if (mediaRunning) {
+                    if (mediaRunning && generation == mediaGeneration) {
                         setStatus("Immersive media receiver: " +
                             (error.message ?: "disconnected") + " · retrying")
                     }
@@ -375,13 +382,13 @@ class QuestClientActivity : Activity() {
                     }
                     if (mediaClient === client) mediaClient = null
                 }
-                if (mediaRunning) {
+                if (mediaRunning && generation == mediaGeneration) {
                     try { Thread.sleep(1_000) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                     }
                 }
             }
-            mediaRunning = false
+            if (generation == mediaGeneration) mediaRunning = false
         }
     }
 
@@ -476,6 +483,7 @@ class QuestClientActivity : Activity() {
             JSONObject().put("type", "session_stopped").put("runtime", "openxr").toString()
         )
         openXrSessionActive = false
+        mediaGeneration++
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
