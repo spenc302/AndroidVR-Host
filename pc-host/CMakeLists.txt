@@ -37,7 +37,7 @@ if(WIN32 AND ANDROIDVR_ENABLE_MEDIA_FOUNDATION)
     target_compile_features(androidvr_media_foundation PUBLIC cxx_std_17)
     target_compile_definitions(androidvr_media_foundation PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_media_foundation
-        PUBLIC mfplat mfreadwrite mfuuid ole32 wmcodecdspuuid)
+        PUBLIC mfplat mfreadwrite mfuuid ole32 oleaut32 wmcodecdspuuid)
 endif()
 
 if(ANDROIDVR_ENABLE_OPENVR)
