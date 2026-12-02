@@ -54,7 +54,7 @@ class UsbTunnelServer(
                                 } ?: continue
                                 if (!writeChannel(packet.channel, packet.bytes)) break
                             }
-                        }, "AndroidVR-USB-Tracking-Writer").apply {
+                        }, "AndroidVR-USB-Output-Writer").apply {
                             isDaemon = true
                             writerThread = this
                             start()
@@ -121,6 +121,10 @@ class UsbTunnelServer(
                 removed = true
                 break
             }
+        }
+        if (!removed && priority) {
+            outgoing.poll()
+            removed = true
         }
         if (!removed) return false
         return outgoing.offer(packet)
