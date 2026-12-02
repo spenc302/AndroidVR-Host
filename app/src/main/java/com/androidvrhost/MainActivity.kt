@@ -1,14 +1,6 @@
 package com.androidvrhost
 
 import android.app.Activity
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.Bundle
 import android.graphics.Typeface
 import android.widget.ArrayAdapter
@@ -24,9 +16,6 @@ import com.androidvrhost.transport.WifiHostServer
 import com.androidvrhost.media.MediaTcpServer
 import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
-import com.flyfishxu.kadb.usb.KadbUsb
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -42,40 +31,8 @@ class MainActivity : Activity() {
     private var testPatternRenderer: StereoTestPatternRenderer? = null
     private var lastMessage = "Start the Wi-Fi listener, then connect from AndroidVR Client on Quest."
 
-    private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION" }
-    private var usbReceiverRegistered = false
-    private val usbPermissionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != usbPermissionAction) return
-            val device = if (Build.VERSION.SDK_INT >= 33) {
-                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-            }
-            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-            if (device == null) {
-                lastMessage = "USB permission response did not include a device."
-                refresh()
-            } else if (granted) {
-                probeUsbAdb(device)
-            } else {
-                lastMessage = "USB permission denied. Allow AndroidVR Host to access the Quest."
-                refresh()
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val filter = IntentFilter(usbPermissionAction)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(usbPermissionReceiver, filter)
-        }
-        usbReceiverRegistered = true
         render()
     }
 
@@ -114,10 +71,6 @@ class MainActivity : Activity() {
         page.addView(Button(this).apply {
             text = "Start selected transport"
             setOnClickListener { startSelectedTransport() }
-        })
-        page.addView(Button(this).apply {
-            text = "Connect Quest over USB (ADB)"
-            setOnClickListener { startUsbAdbConnection() }
         })
         page.addView(Button(this).apply {
             text = "Start stereo test stream"
@@ -213,66 +166,6 @@ class MainActivity : Activity() {
         mediaPipeline = null
     }
 
-    private fun startUsbAdbConnection() {
-        val manager = getSystemService(UsbManager::class.java)
-        val device = manager.deviceList.values.firstOrNull(::hasAdbInterface)
-        if (device == null) {
-            lastMessage = "No ADB USB interface found. Check the hub/cable, Quest Developer Mode, " +
-                "USB debugging, and that the Quest is presenting its ADB interface."
-            refresh()
-            return
-        }
-        if (!manager.hasPermission(device)) {
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val permissionIntent = PendingIntent.getBroadcast(
-                this, 4107, Intent(usbPermissionAction).setPackage(packageName), flags
-            )
-            manager.requestPermission(device, permissionIntent)
-            lastMessage = "Waiting for Android USB permission. Approve the prompt, then approve " +
-                "the separate USB debugging authorization prompt inside the Quest."
-            refresh()
-            return
-        }
-        probeUsbAdb(device)
-    }
-
-    private fun hasAdbInterface(device: UsbDevice): Boolean {
-        for (index in 0 until device.interfaceCount) {
-            val usbInterface = device.getInterface(index)
-            if (usbInterface.interfaceClass == 0xFF &&
-                usbInterface.interfaceSubclass == 0x42 &&
-                usbInterface.interfaceProtocol == 0x01) return true
-        }
-        return false
-    }
-
-    private fun probeUsbAdb(device: UsbDevice) {
-        lastMessage = "ADB USB interface found. Authenticating with the Quest…"
-        refresh()
-        Thread({
-            val result = runCatching {
-                runBlocking(Dispatchers.IO) {
-                    KadbUsb.create(applicationContext, device).use { adb ->
-                        val response = adb.shell("echo ANDROIDVR_USB_OK; getprop ro.product.model")
-                        check(response.exitCode == 0) {
-                            "ADB shell failed (${response.exitCode}): ${response.output}"
-                        }
-                        response.output.trim().ifBlank { "ADB shell connected." }
-                    }
-                }
-            }
-            runOnUiThread {
-                lastMessage = result.fold(
-                    onSuccess = { "ADB over USB authenticated successfully. Quest response: $it\n" +
-                        "USB host/device roles are correct. Persistent USB control/media tunnelling is the next integration step." },
-                    onFailure = { "ADB USB connection failed: ${it.message ?: it.javaClass.simpleName}" }
-                )
-                refresh()
-            }
-        }, "AndroidVR-USB-ADB-Probe").apply { isDaemon = true; start() }
-    }
-
     private fun startSelectedTransport() {
         if (transportSpinner.selectedItemPosition == 0) {
             if (wifiServer != null && session.state != SessionState.State.ERROR) {
@@ -348,10 +241,6 @@ class MainActivity : Activity() {
         wifiServer = null
         mediaServer?.stop()
         mediaServer = null
-        if (usbReceiverRegistered) {
-            try { unregisterReceiver(usbPermissionReceiver) } catch (_: Exception) {}
-            usbReceiverRegistered = false
-        }
         super.onDestroy()
     }
 
