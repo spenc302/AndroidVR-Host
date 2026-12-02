@@ -195,7 +195,7 @@ class MainActivity : Activity() {
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
         page.addView(text("Runtime IPC pairing", 16f, true).apply { setPadding(0, 12, 0, 4) })
-        page.addView(text("Endpoint: 127.0.0.1:47780\\nToken: $runtimeIpcToken\\nThe token is for the phone-side compatibility environment. The socket is not exposed to Wi-Fi.", 12f).apply {
+        page.addView(text("Endpoint: 127.0.0.1:47780\nToken: $runtimeIpcToken\nThe token is for the phone-side compatibility environment. The socket is not exposed to Wi-Fi.", 12f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setTextIsSelectable(true)
         })

@@ -22,6 +22,4 @@ Tracking samples contain a monotonic timestamp, coordinate-space identifier, hea
 
 ## Local application/runtime IPC
 
-The phone-side application compatibility adapters need a separate local IPC contract to exchange session state, tracking, actions, haptics, timing and submitted eye-image handles with the Android host. This IPC is not the LAN media protocol and must not listen on an externally reachable network interface by default.
-
-The IPC wire format and image-resource ownership/synchronization rules remain implementation work.
+The phone-side application compatibility adapters use a separate loopback-only JSON-line IPC endpoint on 127.0.0.1:47780. It is not part of AVRM/AVUT and is never exposed on the LAN. The endpoint currently authenticates adapters and exposes session status and the latest Quest tracking sample. View configuration, eye-image resource transfer, haptics and full action-state mapping remain unimplemented; see [COMMON_SESSION.md](../compat-runtime/COMMON_SESSION.md).

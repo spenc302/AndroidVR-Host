@@ -1,6 +1,6 @@
 # Native Quest OpenXR integration
 
-The Quest companion contains a source-level immersive OpenXR renderer. This is the **headset client** path; it is separate from the OpenXR compatibility runtime that must eventually be loaded by games executing on the Android phone.
+The Quest companion contains a source-level immersive OpenXR renderer. This is the **headset client** path; it is separate from the OpenXR compatibility runtime that must eventually be loaded by applications executing on the Android phone.
 
 ## Runtime and session
 
@@ -24,18 +24,16 @@ When no video frame is available, the renderer draws a moving diagnostic pattern
 - The Oculus Touch interaction profile binds grip pose, trigger, squeeze, thumbstick, primary/secondary buttons, menu and thumbstick click.
 - Samples are sent at approximately 30 Hz to the phone over Wi-Fi TCP 47779 or the ADB USB tunnel.
 
-The current tracking packet includes OpenXR predicted display time. A synchronized phone/Quest clock-offset exchange and coordinate-space calibration are still required before using these samples for precision remote rendering.
+The current tracking packet includes OpenXR predicted display time. A synchronized phone/Quest clock-offset exchange and coordinate-space calibration are still required before using these samples for precision application rendering.
 
-## Important architecture distinction
+## Architecture distinction
 
-The Quest's OpenXR runtime drives the physical headset display and obtains headset/controller/hand tracking. It does not run the PC game and does not provide a PC-compatible runtime to the phone.
-
-The phone still needs a separate compatibility layer for Windows PCVR applications running inside Wine/Winlator. That layer must expose OpenXR first, then OpenVR and Oculus PC API compatibility, and forward game poses/actions and eye images through the AndroidVR session service. See [ANDROID_HOST_RUNTIME.md](ANDROID_HOST_RUNTIME.md).
+The Quest's OpenXR runtime drives the physical headset display and obtains headset/controller/hand tracking. It does not execute applications on the phone. The phone requires its own application-side compatibility adapters and shared session service to expose Quest poses/actions and receive submitted eye images.
 
 ## Current limitations
 
-- No PC game currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
-- The phone-side Windows game compatibility environment and API bridges are not implemented.
+- No application currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
+- The phone-side application compatibility environment and API adapters are not implemented.
 - The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
 - Hand/controller availability depends on Quest runtime support, permissions and user settings.
 
