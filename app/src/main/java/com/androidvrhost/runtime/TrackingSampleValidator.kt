@@ -24,7 +24,7 @@ object TrackingSampleValidator {
         val head = sample.optJSONObject("head") ?: error("Tracking sample has no head pose")
         validateBoolean(head, "valid")
         validateVector(head, "position", 3)
-        validateQuaternion(head, "orientation")
+        validateQuaternion(head, "orientation", "valid")
 
         val hands = sample.optJSONObject("hands") ?: error("Tracking sample has no hands object")
         validateHand(hands, "left")
@@ -72,7 +72,7 @@ object TrackingSampleValidator {
             validateBoolean(joint, "position_valid")
             validateBoolean(joint, "orientation_valid")
             validateVector(joint, "position", 3)
-            validateQuaternion(joint, "orientation")
+            validateQuaternion(joint, "orientation", "orientation_valid")
             val radius = joint.optDouble("radius", Double.NaN)
             require(radius.isFinite() && radius >= 0.0) { "Invalid hand joint radius" }
         }
@@ -82,7 +82,7 @@ object TrackingSampleValidator {
         val controller = parent.optJSONObject(name) ?: error("Missing $name controller state")
         validateBoolean(controller, "pose_valid")
         validateVector(controller, "position", 3)
-        validateQuaternion(controller, "orientation")
+        validateQuaternion(controller, "orientation", "pose_valid")
         val trigger = controller.optDouble("trigger", Double.NaN)
         val squeeze = controller.optDouble("squeeze", Double.NaN)
         require(trigger.isFinite() && trigger in 0.0..1.0) { "Invalid $name trigger value" }
@@ -94,9 +94,10 @@ object TrackingSampleValidator {
         }
     }
 
-    private fun validateQuaternion(parent: JSONObject, key: String = "orientation") {
+    private fun validateQuaternion(parent: JSONObject, key: String = "orientation", validFlag: String? = null) {
         val values = parent.optJSONArray(key) ?: error("Missing quaternion $key")
         validateArray(values, 4)
+        if (validFlag != null && !parent.optBoolean(validFlag, false)) return
         val magnitude = kotlin.math.sqrt((0 until 4).sumOf { values.optDouble(it) * values.optDouble(it) })
         require(magnitude in 0.95..1.05) { "Quaternion $key is not normalized" }
     }
