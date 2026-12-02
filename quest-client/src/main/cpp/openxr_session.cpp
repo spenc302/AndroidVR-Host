@@ -21,6 +21,10 @@
 #include <vector>
 #include <algorithm>
 #include <cerrno>
+#include <condition_variable>
+#include <deque>
+#include <fcntl.h>
+#include <poll.h>
 
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -230,19 +234,108 @@ int connectTracking(const std::string& host, int port) {
     addrinfo* addresses = nullptr;
     const std::string service = std::to_string(port);
     if (getaddrinfo(host.c_str(), service.c_str(), &hints, &addresses) != 0) return -1;
-    int fd = -1;
+    int connectedFd = -1;
     for (addrinfo* address = addresses; address; address = address->ai_next) {
-        fd = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+        const int fd = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
         if (fd < 0) continue;
-        timeval timeout{0, 20000};
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
-        if (connect(fd, address->ai_addr, address->ai_addrlen) == 0) break;
+        const int originalFlags = fcntl(fd, F_GETFL, 0);
+        if (originalFlags < 0 || fcntl(fd, F_SETFL, originalFlags | O_NONBLOCK) < 0) {
+            close(fd);
+            continue;
+        }
+        int result = connect(fd, address->ai_addr, address->ai_addrlen);
+        if (result < 0 && errno == EINPROGRESS) {
+            pollfd descriptor{fd, POLLOUT, 0};
+            result = poll(&descriptor, 1, 300);
+            if (result > 0) {
+                int socketError = 0;
+                socklen_t errorLength = sizeof(socketError);
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &errorLength) != 0 ||
+                    socketError != 0) result = -1;
+            } else {
+                result = -1;
+            }
+        }
+        if (result == 0 && fcntl(fd, F_SETFL, originalFlags) == 0) {
+            timeval timeout{0, 20000};
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+            connectedFd = fd;
+            break;
+        }
         close(fd);
-        fd = -1;
     }
     freeaddrinfo(addresses);
-    return fd;
+    return connectedFd;
 }
+
+class TrackingSender {
+public:
+    void start(const std::string& host) {
+        if (host.empty() || running_.exchange(true)) return;
+        host_ = host;
+        worker_ = std::thread([this] { run(); });
+    }
+
+    void enqueue(const std::string& sample) {
+        if (!running_) return;
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (queue_.size() >= 2) queue_.pop_front();
+        queue_.push_back(sample + "\n");
+        condition_.notify_one();
+    }
+
+    void stop() {
+        running_ = false;
+        condition_.notify_all();
+        const int fd = activeFd_.exchange(-1);
+        if (fd >= 0) {
+            shutdown(fd, SHUT_RDWR);
+            close(fd);
+        }
+        if (worker_.joinable()) worker_.join();
+        std::lock_guard<std::mutex> guard(mutex_);
+        queue_.clear();
+    }
+
+private:
+    void run() {
+        while (running_) {
+            const int fd = connectTracking(host_, 47779);
+            if (fd < 0) {
+                std::unique_lock<std::mutex> guard(mutex_);
+                condition_.wait_for(guard, std::chrono::seconds(1), [this] {
+                    return !running_.load();
+                });
+                continue;
+            }
+            activeFd_ = fd;
+            while (running_) {
+                std::string payload;
+                {
+                    std::unique_lock<std::mutex> guard(mutex_);
+                    condition_.wait_for(guard, std::chrono::milliseconds(100), [this] {
+                        return !running_.load() || !queue_.empty();
+                    });
+                    if (!running_) break;
+                    if (queue_.empty()) continue;
+                    payload = std::move(queue_.front());
+                    queue_.pop_front();
+                }
+                if (!sendAll(fd, payload)) break;
+            }
+            int expected = fd;
+            if (activeFd_.compare_exchange_strong(expected, -1)) close(fd);
+        }
+    }
+
+    std::string host_;
+    std::atomic<bool> running_{false};
+    std::atomic<int> activeFd_{-1};
+    std::mutex mutex_;
+    std::condition_variable condition_;
+    std::deque<std::string> queue_;
+    std::thread worker_;
+};
 
 float finiteOrZero(float value) {
     return std::isfinite(value) ? value : 0.0f;
@@ -821,12 +914,10 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     }
     if (javaSurface) env->DeleteLocalRef(javaSurface);
 
-    int trackingFd = connectTracking(host, 47779);
-    auto lastTrackingConnectAttempt = std::chrono::steady_clock::now();
-    if (trackingFd >= 0) reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Stereo rendering active; Wi-Fi tracking receiver connected.");
-    else reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Stereo rendering active; Wi-Fi tracking will reconnect when available.");
+    TrackingSender trackingSender;
+    trackingSender.start(host);
+    reportStatus(env, activity, statusCallback,
+        "OpenXR session created. Stereo rendering active; Wi-Fi tracking sender is running and will reconnect when available.");
 
     bool sessionRunning = false;
     bool exitRenderLoop = false;
@@ -1014,26 +1105,12 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         endInfo.layers = endInfo.layerCount ? layers : nullptr;
         xrEndFrame(session, &endInfo);
 
-        const auto trackingNow = std::chrono::steady_clock::now();
-        if (trackingFd < 0 && !host.empty() &&
-            trackingNow - lastTrackingConnectAttempt >= std::chrono::seconds(1)) {
-            lastTrackingConnectAttempt = trackingNow;
-            trackingFd = connectTracking(host, 47779);
-            if (trackingFd >= 0) {
-                reportStatus(env, activity, statusCallback, "Wi-Fi tracking receiver reconnected.");
-            }
-        }
-        if (trackingFd >= 0 || trackingCallback) {
+        if (trackingCallback || !host.empty()) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions, viewState.viewStateFlags, frameState.predictedDisplayPeriod,
                 views, viewConfigs);
-            const std::string line = sample + "\n";
-            if (trackingFd >= 0 && !sendAll(trackingFd, line)) {
-                close(trackingFd);
-                trackingFd = -1;
-                lastTrackingConnectAttempt = trackingNow;
-            }
+            if (!host.empty()) trackingSender.enqueue(sample);
             if (trackingCallback) {
                 jstring value = env->NewStringUTF(sample.c_str());
                 env->CallVoidMethod(activity, trackingCallback, value);
@@ -1044,7 +1121,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     }
 
     if (sessionRunning) xrEndSession(session);
-    if (trackingFd >= 0) close(trackingFd);
+    trackingSender.stop();
     destroyControllerActions(controllerActions);
     if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
     if (rightTracker && destroyHandTracker) destroyHandTracker(rightTracker);
