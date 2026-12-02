@@ -6,6 +6,9 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** Full-duplex media/tracking link carried over one ADB-forwarded TCP stream. */
 class UsbTunnelClient(
@@ -16,8 +19,10 @@ class UsbTunnelClient(
     @Volatile private var output: DataOutputStream? = null
     @Volatile private var running = false
     private var reader: Thread? = null
+    private var writer: Thread? = null
     private val writeLock = Any()
-    private var sequence = 0L
+    private val sequence = AtomicLong(0)
+    private val outgoing = ArrayBlockingQueue<ByteArray>(4)
 
     fun connect(host: String = "127.0.0.1", port: Int = DEFAULT_PORT) {
         check(socket == null) { "USB tunnel is already connected" }
@@ -79,6 +84,20 @@ class UsbTunnelClient(
                 output = null
             }
         }, "AndroidVR-USB-Tunnel-Reader").apply { isDaemon = true; start() }
+        writer = Thread({
+            try {
+                while (running) {
+                    val packet = try {
+                        outgoing.poll(100, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        break
+                    } ?: continue
+                    if (!writeChannel(CHANNEL_VIDEO, packet)) break
+                }
+            } finally {
+                outgoing.clear()
+            }
+        }, "AndroidVR-USB-Tunnel-Writer").apply { isDaemon = true; start() }
         onStatus("ADB USB tunnel connected to Quest")
     }
 
@@ -95,7 +114,7 @@ class UsbTunnelClient(
             data.writeByte(CHANNEL_VIDEO)
             data.writeShort(flags)
             data.writeInt(VIDEO_METADATA_BYTES + frame.bytes.size)
-            data.writeLong(sequence++)
+            data.writeLong(sequence.getAndIncrement())
             data.writeLong(frameId)
             data.writeLong(frame.presentationTimeUs * 1000L)
             data.writeInt(width)
@@ -105,7 +124,15 @@ class UsbTunnelClient(
             data.writeShort(0)
             data.write(frame.bytes)
         }
-        return writeChannel(CHANNEL_VIDEO, packet.toByteArray())
+        if (!running) return false
+        val encoded = packet.toByteArray()
+        if (outgoing.offer(encoded)) return true
+        if ((frame.flags and 2) != 0) {
+            outgoing.clear()
+            return outgoing.offer(encoded)
+        }
+        outgoing.poll()
+        return outgoing.offer(encoded)
     }
 
     private fun writeChannel(channel: Int, payload: ByteArray): Boolean {
@@ -130,11 +157,14 @@ class UsbTunnelClient(
 
     fun close() {
         running = false
+        outgoing.clear()
         try { socket?.close() } catch (_: Exception) {}
         socket = null
         output = null
         reader?.interrupt()
+        writer?.interrupt()
         reader = null
+        writer = null
     }
 
     companion object {
