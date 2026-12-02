@@ -1,63 +1,65 @@
 # Roadmap
 
+Checkboxes distinguish source implementation from physical verification. A checked source item is not a claim that the feature has been built or tested on hardware.
+
 ## v0.1 — Foundation
-- [x] Android host application scaffold and dashboard
+- [x] Android host and Quest companion project structure
 - [x] Wi-Fi and USB transport contracts
-- [x] Versioned control-protocol draft
+- [x] Versioned control/media protocol drafts
 - [x] OpenXR/OpenVR/Oculus compatibility boundaries
 
-## v0.2 — Control connection prototype
-- [x] Separate Quest companion Android application
-- [x] Phone TCP listener on port 47777
-- [x] Manual host-IP connection from Quest
-- [x] Protocol v1.0 hello/ack/session-ready handshake
-- [x] Heartbeat ping/pong
+## v0.2 — Control and runtime discovery
+- [x] Phone TCP control listener on port 47777
+- [x] Quest hello/ack/session-ready handshake and heartbeat
 - [x] USB device enumeration diagnostics
-- [x] Khronos Android OpenXR loader dependency and CMake/Prefab integration
-- [x] Native loader initialization and runtime-extension diagnostic probe
-- [x] Create/destroy an OpenXR instance and query HMD system/view configurations
-- [ ] Create OpenXR session, stereo swapchains and frame loop
-- [ ] Compile both APKs and install on target devices
-- [ ] Verify real phone-to-Quest Wi-Fi handshake
-- [ ] Add authenticated pairing and encrypted transport
+- [x] Khronos Android OpenXR loader and CMake/Prefab integration
+- [x] Native Android loader initialization and HMD/view discovery
+- [ ] Compile and install both APKs
+- [ ] Verify Wi-Fi control handshake on the actual devices
+- [ ] Add authenticated pairing and encrypted Wi-Fi transport
 
 ## v0.3 — Phone-host USB data
-- [x] Fix topology: phone is USB host, Quest is USB peripheral
-- [x] Inspect USB interfaces and endpoint directions
-- [x] Add generic bidirectional USB bulk transport groundwork
-- [ ] Select and validate a Quest-compatible USB interface
-- [ ] Integrate a toolchain-compatible ADB-over-USB host
-- [ ] Keep one authenticated ADB session alive and add USB control/media port forwarding
-- [ ] Add Quest-side local control/media listeners for the forwarded USB connection
-- [ ] Verify USB data in both directions on the actual adapter/headset
+- [x] Fixed topology: phone is USB host; Quest is downstream USB device
+- [x] Direct Android USB-host ADB integration using Kadb 2.1.5
+- [x] Persist ADB host identity in app-private storage
+- [x] Request Android USB permission and authenticate against Quest debugging authorization
+- [x] Keep ADB session open and forward phone TCP 47877 to Quest TCP 47877
+- [x] Quest-side USB tunnel listener and versioned AVUT envelope
+- [x] H.264 video phone-to-Quest over ADB forwarding
+- [x] Tracking Quest-to-phone over the same full-duplex ADB tunnel
+- [ ] Add USB control-channel messages
+- [ ] Verify USB tunnel on the actual hub/cables/headset
 - [ ] Verify adapter downstream power is sufficient to charge Quest during use
 
-## v0.4 — Stereo video foundation
-- [x] Define binary channel envelope and stereo frame metadata
-- [x] Define frame IDs, eye layout and presentation timestamps
-- [x] Add phone-side surface-input H.264 encoder adapter
-- [x] Add Quest-side H.264 decoder adapter with caller-supplied output Surface
-- [x] Wire encoder draining and encoded access units into the phone media server
-- [x] Add a GLES packed-stereo test chart as an encoder input source
-- [x] Add Quest media TCP receiver and H.264 SurfaceView preview path
-- [x] Cache codec configuration so late media clients can initialize decoding
-- [ ] Compile and test the complete Wi-Fi test-video path on both devices
-- [ ] Replace the test chart with a real PC/game frame source and stereo compositor
-- [ ] Connect decoded images to an OpenXR-owned output Surface and stereo swapchains
-- [ ] Measure frame pacing, dropped frames and end-to-end latency
+## v0.4 — Stereo video and immersive presentation
+- [x] H.264 surface-input encoder and decoder adapters
+- [x] Packed side-by-side stereo metadata and AVRM packet envelope
+- [x] Phone GLES test chart with distinct left/right images
+- [x] Wi-Fi media TCP server/client on port 47778
+- [x] ADB USB media tunnel
+- [x] Quest decoder output to SurfaceTexture
+- [x] OpenXR GLES session, frame loop and per-eye color swapchains
+- [x] Render decoded left/right halves into matching OpenXR eye swapchains
+- [ ] Compile and test the complete Wi-Fi and USB paths
+- [ ] Replace test chart with real PC/game capture
+- [ ] Add frame pacing, keyframe recovery, clock sync and latency metrics
 
-## v0.5 — Tracking and hand input
-- [x] Define tracking sample and coordinate-space requirements
-- [x] Declare Quest hand-tracking permission and feature in the manifest
-- [x] Enable `XR_EXT_hand_tracking` at instance creation when the runtime advertises it
-- [ ] Create native Quest OpenXR session, frame loop and clock synchronization
-- [ ] Sample head pose and Touch controller state
-- [ ] Create hand trackers and sample all hand joints with validity/confidence handling
-- [ ] Feed tracking into phone-side renderer
+## v0.5 — Tracking and input
+- [x] Enable XR_EXT_hand_tracking when advertised
+- [x] Create left/right hand trackers and locate joints
+- [x] Sample head pose from the OpenXR view space
+- [x] Create Oculus Touch interaction profile bindings
+- [x] Sample grip pose, trigger, squeeze, thumbstick and button states
+- [x] Send tracking samples to phone over Wi-Fi or USB
+- [ ] Verify head/controller/hand data on Quest 2
+- [ ] Validate coordinate transforms and clock offset on device
 
-## Later — Remote runtimes
-- Remote OpenXR session lifecycle and swapchain bridge
-- OpenVR and Oculus adapters
-- Windows execution environment, Vulkan/D3D translation and game compatibility profiles
+## Later — PC runtime compatibility
+- [ ] Windows PC capture/streaming companion
+- [ ] OpenXR PC runtime adapter
+- [ ] OpenVR/SteamVR adapter
+- [ ] Oculus PC SDK adapter
+- [ ] Runtime selection and capability negotiation
+- [ ] Windows graphics capture, encoder and transport integration
 
-Milestone checkboxes distinguish design/source work from device-verified behavior. No USB, stereo-video or tracking milestone is considered device-tested yet.
+The Quest Android client is an OpenXR runtime client. OpenVR and Oculus PC API support requires a separate PC-side adapter/runtime bridge; it is not implemented by the Android app.
