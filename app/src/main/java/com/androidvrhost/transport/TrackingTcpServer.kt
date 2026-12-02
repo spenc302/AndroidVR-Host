@@ -10,6 +10,7 @@ import java.net.SocketException
 /** Receives Quest OpenXR tracking samples on a dedicated Wi-Fi socket. */
 class TrackingTcpServer(
     private val port: Int = DEFAULT_PORT,
+    private val onSample: (String) -> Unit = {},
     private val onStatus: (String) -> Unit
 ) {
     @Volatile private var running = false
@@ -42,6 +43,7 @@ class TrackingTcpServer(
                                     break
                                 }
                                 val sample = JSONObject(line)
+                                onSample(line)
                                 require(sample.optString("type") == "tracking_sample") {
                                     "Unexpected tracking message"
                                 }
