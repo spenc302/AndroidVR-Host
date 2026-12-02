@@ -270,7 +270,7 @@ class QuestClientActivity : Activity() {
                     active.renderAvailable()
                 }
             } catch (e: Exception) {
-                if (mediaRunning && generation == mediaGeneration.get().get()) {
+                if (mediaRunning && generation == mediaGeneration.get()) {
                     setStatus("Media preview stopped: ${e.message ?: "connection error"}")
                 }
             } finally {
