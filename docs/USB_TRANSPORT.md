@@ -45,7 +45,7 @@ The tunnel currently carries media and tracking only. The existing control hands
 5. Approve the phone's Android USB permission prompt.
 6. Approve the Quest's Allow USB debugging prompt.
 7. Wait for ADB authenticated and USB tunnel connected on the phone.
-8. Start the stereo test stream. The phone sends H.264 through ADB forwarding; tracking returns through the same socket while immersive OpenXR is running.
+8. Start the stereo test stream or PC runtime bridge. The phone sends H.264 through ADB forwarding; tracking returns through the same socket while immersive OpenXR is running.
 
 If the Quest app is not running, the forwarded target port has no listener and the tunnel cannot connect. Reconnect after unplug/replug; USB permission and ADB authorization may need to be granted again.
 
