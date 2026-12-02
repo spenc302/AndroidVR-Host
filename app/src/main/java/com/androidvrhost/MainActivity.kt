@@ -549,7 +549,11 @@ class MainActivity : Activity() {
             wifiServer?.stop()
             wifiServer = null
             wifiControlConnected = false
-            session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
+            session = session.copy(
+                transport = if (usbTunnelClient != null) TransportKind.USB else TransportKind.WIFI,
+                state = if (usbTunnelClient != null) SessionState.State.CONNECTED
+                    else SessionState.State.DISCOVERING
+            )
             if (mediaServer == null) {
                 mediaServer = MediaTcpServer { message ->
                     runOnUiThread {
