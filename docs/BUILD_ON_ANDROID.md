@@ -1,49 +1,54 @@
 # Building AndroidVR Host on Android
 
-This project is intended to be editable and buildable from an Android device. Use an Android IDE that supports Kotlin DSL Gradle projects, Android Gradle Plugin 8.9.2, JDK 17 and Android SDK 35.
+This repository now targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion also requires Android NDK and CMake 3.22.1 for native OpenXR/GLES code.
 
-## Import
+## Import and sync
 
-1. Install/update the Android IDE and its JDK/SDK components.
-2. Clone `https://github.com/spenc302/AndroidVR-Host` into the IDE's project workspace.
-3. Open the repository root (the folder containing `settings.gradle.kts`).
-4. Allow Gradle sync to complete. If the IDE asks for a Gradle version, use 8.11.1.
-5. Install Android SDK Platform 35 and Build Tools through the IDE's SDK manager.
-6. Install Android NDK and CMake 3.22.1 through SDK Tools; the Quest module builds native C++ OpenXR code.
+1. Install/update an Android IDE with JDK 17 support.
+2. Clone https://github.com/spenc302/AndroidVR-Host.
+3. Open the repository root (the folder containing settings.gradle.kts).
+4. Install Android SDK Platform 36 and Build Tools through the SDK manager.
+5. Install Android NDK and CMake 3.22.1.
+6. Use Gradle 9.6.0 when prompted. The repository pins this version in gradle/wrapper/gradle-wrapper.properties.
+7. Allow Maven Central dependencies to download, including Khronos OpenXR 1.1.65, Kadb Android 2.1.5 and coroutines 1.11.0.
 
-## Build the phone host
+## Build phone host
 
-Run `:app:assembleDebug`.
+Run :app:assembleDebug.
 
-Expected APK: `app/build/outputs/apk/debug/app-debug.apk`.
+Expected APK: app/build/outputs/apk/debug/app-debug.apk.
 
-Install that APK on the RedMagic 8S Pro+.
+Install on the RedMagic phone.
 
-## Build the Quest companion
+## Build Quest companion
 
-Run `:quest-client:assembleDebug`.
+Run :quest-client:assembleDebug.
 
-Expected APK: `quest-client/build/outputs/apk/debug/quest-client-debug.apk`.
+Expected APK: quest-client/build/outputs/apk/debug/quest-client-debug.apk.
 
-Transfer and sideload the Quest APK onto Quest 2. The companion Activity currently provides control connection, a 2D packed-stereo video preview and an OpenXR runtime probe; it does not yet start an immersive session.
+Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive OpenXR session request, video decoding, hand/controller sampling and a USB tunnel listener. These source paths have not yet been built or device-tested.
 
-## First Wi-Fi control and video test
+## Wi-Fi bring-up
 
 1. Connect phone and Quest to the same trusted Wi-Fi network.
-2. Open AndroidVR Host on the phone and choose **Wi-Fi**.
-3. Tap **Start selected transport**.
-4. Note the phone IPv4 address shown in the dashboard.
-5. Tap **Start stereo test stream** on the phone.
-6. Open AndroidVR Client on Quest and enter the phone address.
-7. Tap **Connect to AndroidVR Host** to verify the control handshake.
-8. Tap **Connect video receiver** to open the packed-stereo preview.
+2. On phone choose Wi-Fi and tap Start selected transport.
+3. Note the phone IP and confirm ports 47777, 47778 and 47779 are listening.
+4. Tap Start stereo test stream.
+5. On Quest enter the phone IP.
+6. Use Connect video preview (2D) for the diagnostic preview or Start immersive OpenXR for stereo presentation.
 
-The test chart is a diagnostic source, not a PC/game capture source or immersive renderer. The control protocol and media socket are unauthenticated and unencrypted; use only a trusted private network and do not expose either port publicly.
+## USB bring-up
 
-## USB status
+1. Open AndroidVR Client on Quest first and wait for the USB tunnel listener status.
+2. Connect Quest as the downstream USB device; the RedMagic phone remains the USB host.
+3. Enable Quest Developer Mode and USB debugging.
+4. On phone tap Connect Quest over USB (ADB).
+5. Approve Android USB access on the phone and Allow USB debugging on Quest.
+6. Wait for ADB authentication and the forwarded tunnel connection.
+7. Tap Start stereo test stream on phone and Start immersive OpenXR on Quest.
 
-The app currently provides USB descriptor diagnostics and generic bulk transport groundwork only. Direct ADB-over-USB has been researched but is not integrated because the available Kadb release requires a newer Kotlin toolchain than this phone-first project currently uses. Do not expect the **USB diagnostics** option to establish a data session yet.
+The ADB private key is stored in the phone app's private files directory. Only authorize a trusted phone.
 
-## OpenXR diagnostics
+## Source-only status
 
-On Quest, open AndroidVR Client and tap **Probe Quest OpenXR Runtime**. A successful result should report that an OpenXR runtime instance was created and destroyed and should identify the HMD system. This diagnostic does not prove session creation, stereo rendering, or hand tracking. Record the complete status text and any build error before further changes.
+Do not assume a successful APK exists yet. The first build may reveal Kotlin/Gradle/NDK integration issues; capture the complete Gradle output before making follow-up changes. No GitHub Actions workflow has been run for this update.
