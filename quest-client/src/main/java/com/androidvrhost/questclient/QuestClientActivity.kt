@@ -485,6 +485,17 @@ class QuestClientActivity : Activity() {
                         )
                     }
                 }
+                "clock_ping" -> {
+                    val questReceiveNs = SystemClock.elapsedRealtimeNanos()
+                    usbTunnelServer?.sendControl(
+                        JSONObject()
+                            .put("type", "clock_pong")
+                            .put("host_send_ns", control.optLong("host_send_ns"))
+                            .put("quest_receive_ns", questReceiveNs)
+                            .put("quest_send_ns", SystemClock.elapsedRealtimeNanos())
+                            .toString()
+                    )
+                }
                 "ping" -> usbTunnelServer?.sendControl(
                     JSONObject().put("type", "pong").put("nonce", control.optLong("nonce")).toString()
                 )
