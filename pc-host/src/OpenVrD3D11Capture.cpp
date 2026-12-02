@@ -43,11 +43,23 @@ bool OpenVrD3D11Capture::initialize(std::string* error) {
         D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
         D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
     };
-    const HRESULT result = D3D11CreateDevice(
+    HRESULT result = D3D11CreateDevice(
         nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
         static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
         D3D11_SDK_VERSION, &device_, &selected, &context_);
+    // Windows 7-era runtimes may reject the 11_1 enum with E_INVALIDARG.
+    if (result == E_INVALIDARG) {
+        const D3D_FEATURE_LEVEL fallbackLevels[] = {
+            D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
+            D3D_FEATURE_LEVEL_10_0
+        };
+        result = D3D11CreateDevice(
+            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT, fallbackLevels,
+            static_cast<UINT>(sizeof(fallbackLevels) / sizeof(fallbackLevels[0])),
+            D3D11_SDK_VERSION, &device_, &selected, &context_);
+    }
     if (FAILED(result)) {
         setError(error, "Could not create a D3D11 device for SteamVR mirror capture");
         shutdown();
@@ -136,7 +148,7 @@ bool OpenVrD3D11Capture::capture(OwnedStereoTextureFrame& frame,
         leftDesc.Width != rightDesc.Width || leftDesc.Height != rightDesc.Height ||
         leftDesc.Format != rightDesc.Format || leftDesc.SampleDesc.Count != 1 ||
         rightDesc.SampleDesc.Count != 1 || !supportedFourByteFormat(leftDesc.Format) ||
-        leftDesc.Width > 8192 || leftDesc.Height > 8192) {
+        leftDesc.Width > 4096 || leftDesc.Height > 8192) {
         compositor_->ReleaseMirrorTextureD3D11(leftOpaque);
         compositor_->ReleaseMirrorTextureD3D11(rightOpaque);
         setError(error, "SteamVR mirror textures have unsupported dimensions or format");
