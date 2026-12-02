@@ -8,6 +8,7 @@ interface IRuntimeSession {
     String getStatusJson();
     String getLatestTrackingJson();
     void updateTrackingSample(String sampleJson);
+    void updateClockSync(long questMinusHostOffsetNs, long roundTripNs);
     void setApplicationState(String state);
     void registerCallback(IRuntimeSessionCallback callback);
     void unregisterCallback(IRuntimeSessionCallback callback);
