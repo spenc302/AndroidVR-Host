@@ -423,7 +423,6 @@ class QuestClientActivity : Activity() {
                             .put("touch_controllers")
                             .put("hand_tracking")
                             .put("haptics")
-                            .put("haptics")
                         usbTunnelServer?.sendControl(
                             JSONObject()
                                 .put("type", "hello_ack")
