@@ -14,7 +14,8 @@ class PhoneMediaPipeline(
     private val width: Int,
     private val height: Int,
     private val bitRate: Int = 20_000_000,
-    private val frameRate: Int = 72
+    private val frameRate: Int = 72,
+    private val onError: (String) -> Unit = {}
 ) {
     @Volatile private var running = false
     private var encoder: H264SurfaceEncoder? = null
@@ -48,8 +49,9 @@ class PhoneMediaPipeline(
             while (running) {
                 try {
                     created.drainAvailable(10_000L)
-                } catch (_: Exception) {
+                } catch (error: Exception) {
                     running = false
+                    onError(error.message ?: error.javaClass.simpleName)
                 }
             }
         }, "AndroidVR-H264-Drain").apply { isDaemon = true; start() }
@@ -59,6 +61,9 @@ class PhoneMediaPipeline(
     fun stop() {
         running = false
         drainThread?.interrupt()
+        try { drainThread?.join(500) } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
         drainThread = null
         encoder?.stop()
         encoder = null
