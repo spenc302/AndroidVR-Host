@@ -12,13 +12,11 @@ This is the PC-side transport boundary for a future Windows capture companion. I
 
 ## Not implemented here
 
-The actual OpenXR, OpenVR/SteamVR and Oculus PC SDK capture adapters are not implemented. Each requires its corresponding PC runtime/SDK integration and a way to obtain the game's stereo compositor output. The Android Quest client cannot implement these PC APIs on its own.
-
-A future Windows adapter must implement RuntimeCaptureAdapter, obtain the runtime's stereo image, encode H.264, and pass complete access units to AvrmClient. The phone then forwards those frames to Quest over Wi-Fi media or the ADB USB tunnel.
+The initial SteamVR virtual driver source is now in openvr-driver/AndroidVRDriver.cpp. It registers a virtual HMD, left/right Touch-compatible controllers, accepts Quest tracking/input, and implements IVRVirtualDisplay to queue final compositor frames for D3D11 readback, Media Foundation H.264 encoding and AvrmClient transport. The Oculus mirror helper can only attach to an existing app-owned session; it is not a standalone runtime. The OpenVR mirror sidecar is an experimental diagnostic path. None of these sources have been built or validated.
 
 ## Build
 
-Configure this folder with CMake 3.22 or newer on Windows. The transport library links Winsock2. Linux builds are also supported for transport development. No SDK-specific runtime adapter or executable is provided yet.
+Configure with CMake 3.22 or newer. Linux and Colab presets build the portable transport only. On native Windows, set ANDROIDVR_OPENVR_SDK_ROOT and use the windows-openvr preset to build the SteamVR driver, Media Foundation encoder and optional mirror-readback host. ANDROIDVR_ENABLE_OCULUS_PC optionally builds the Oculus in-process mirror helper. The driver has not been compiled or validated.
 
 
 ## Important virtual-device gap
