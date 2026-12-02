@@ -634,7 +634,8 @@ class MainActivity : Activity() {
                 setPadding(4, 4, 8, 4)
             })
             row.addView(TextView(this).apply {
-                text = "${app.label}\n${app.packageName}"
+                text = "${app.label}\n${app.packageName}\n" +
+                    (if (app.advertisesOpenXr) "Advertises OpenXR immersive mode" else "Standard Android app · screen mirror mode")
                 textSize = 13f
                 setTextColor(0xFFF2F5FA.toInt())
                 setPadding(4, 4, 8, 4)
