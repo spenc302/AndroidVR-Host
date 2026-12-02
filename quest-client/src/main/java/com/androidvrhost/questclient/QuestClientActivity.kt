@@ -359,6 +359,7 @@ class QuestClientActivity : Activity() {
                             val active = decoder ?: H264SurfaceDecoder(
                                 frame.width, frame.height, surface
                             ).also {
+                                xrSurfaceTexture?.setDefaultBufferSize(frame.width, frame.height)
                                 it.start()
                                 decoder = it
                                 xrDecoder = it
@@ -451,6 +452,7 @@ class QuestClientActivity : Activity() {
             val decoder = xrDecoder ?: H264SurfaceDecoder(
                 frame.width, frame.height, surface
             ).also {
+                if (xrVideoSurface != null) xrSurfaceTexture?.setDefaultBufferSize(frame.width, frame.height)
                 it.start()
                 xrDecoder = it
             }
