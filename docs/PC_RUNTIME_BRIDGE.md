@@ -23,9 +23,12 @@ The phone also sends AVTR channel 4 control JSON, including request_keyframe whe
 ## Windows transport client
 
 The pc-host folder contains:
-- AvrmClient: cross-platform TCP connection, handshake, AVRM H.264 packet sender and AVTR tracking receiver.
-- RuntimeCaptureAdapter: interface that a runtime-specific capture implementation must provide.
-- CMake project and a small transport demo executable.
+- AvrmClient: cross-platform TCP connection with bounded connect/handshake timeouts, AVRM H.264 sender and AVTR tracking/control receiver.
+- TrackingSample parser and optional parser tests.
+- Bounded owned-frame queue and Windows Media Foundation H.264 encoder source.
+- SteamVR virtual HMD/controller driver source using IVRVirtualDisplay for final compositor output.
+- Experimental OpenVR mirror readback host and an Oculus PC mirror readback helper requiring the owning application's session.
+- Colab transport-only notebook and native Windows CMake preset.
 
 The runtime adapter is responsible for obtaining the game's stereo compositor output, converting it to packed side-by-side stereo, encoding H.264 and calling AvrmClient::sendFrame for each access unit. Codec-specific data must be sent before dependent frames; keyframe and codec-config flags must be set correctly.
 
@@ -37,14 +40,15 @@ The phone ingress accepts three backend identifiers, but this does not mean thei
 - OpenVR/SteamVR: needs a Windows OpenVR compositor/mirror-texture capture implementation.
 - Oculus PC: needs the Oculus PC SDK compositor mirror-texture capture implementation.
 
-These adapters require their respective Windows SDK/runtime dependencies and need to be developed and verified on a Windows PC. The Android Quest client remains an OpenXR client; it cannot replace the PC-side OpenVR or Oculus PC runtime.
+The SteamVR driver source is the intended common path for OpenVR games and OpenXR games when SteamVR is selected as the active OpenXR runtime. It remains unbuilt and unvalidated. Native Oculus PC runtime applications and other native OpenXR runtimes still need separate integrations.
 
 ## Current limits
 
-- No SDK-specific capture adapter is implemented.
-- No PC H.264 encoder implementation is included; the adapter must provide encoded access units.
+- No native OpenXR API layer for non-SteamVR runtimes.
+- No standalone native Oculus PC virtual-device integration.
+- No haptic return or skeletal hand input in the SteamVR driver.
 - The phone ingress is one-client-at-a-time and uses unauthenticated TCP.
-- Frame clock synchronization, color-space negotiation, keyframe recovery and latency control are not implemented.
+- Frame clock synchronization, color-space negotiation, adaptive bitrate, end-to-end latency metrics and haptic return are not implemented.
 - Do not expose TCP 47780 to the public internet.
 
 
