@@ -22,8 +22,9 @@ object TrackingSampleValidator {
         }
 
         val head = sample.optJSONObject("head") ?: error("Tracking sample has no head pose")
+        validateBoolean(head, "valid")
         validateVector(head, "position", 3)
-        validateVector(head, "orientation", 4)
+        validateQuaternion(head, "orientation")
 
         val hands = sample.optJSONObject("hands") ?: error("Tracking sample has no hands object")
         validateHand(hands, "left")
@@ -62,13 +63,16 @@ object TrackingSampleValidator {
 
     private fun validateHand(parent: JSONObject, name: String) {
         val hand = parent.optJSONObject(name) ?: error("Missing $name hand state")
-        if (!hand.optBoolean("active", false)) return
+        validateBoolean(hand, "active")
+        if (!hand.optBoolean("active")) return
         val joints = hand.optJSONArray("joints") ?: error("Active $name hand has no joint array")
         require(joints.length() in 1..26) { "Invalid $name hand joint count" }
         for (index in 0 until joints.length()) {
             val joint = joints.optJSONObject(index) ?: error("Invalid $name hand joint")
+            validateBoolean(joint, "position_valid")
+            validateBoolean(joint, "orientation_valid")
             validateVector(joint, "position", 3)
-            validateVector(joint, "orientation", 4)
+            validateQuaternion(joint, "orientation")
             val radius = joint.optDouble("radius", Double.NaN)
             require(radius.isFinite() && radius >= 0.0) { "Invalid hand joint radius" }
         }
@@ -76,19 +80,34 @@ object TrackingSampleValidator {
 
     private fun validateController(parent: JSONObject, name: String) {
         val controller = parent.optJSONObject(name) ?: error("Missing $name controller state")
+        validateBoolean(controller, "pose_valid")
         validateVector(controller, "position", 3)
-        validateVector(controller, "orientation", 4)
+        validateQuaternion(controller, "orientation")
         val trigger = controller.optDouble("trigger", Double.NaN)
         val squeeze = controller.optDouble("squeeze", Double.NaN)
         require(trigger.isFinite() && trigger in 0.0..1.0) { "Invalid $name trigger value" }
         require(squeeze.isFinite() && squeeze in 0.0..1.0) { "Invalid $name squeeze value" }
         val stick = controller.optJSONArray("stick") ?: error("Missing $name thumbstick state")
         validateArray(stick, 2)
+        for (button in arrayOf("primary", "secondary", "menu", "stick_click")) {
+            validateBoolean(controller, button)
+        }
+    }
+
+    private fun validateQuaternion(parent: JSONObject, key: String = "orientation") {
+        val values = parent.optJSONArray(key) ?: error("Missing quaternion $key")
+        validateArray(values, 4)
+        val magnitude = kotlin.math.sqrt((0 until 4).sumOf { values.optDouble(it) * values.optDouble(it) })
+        require(magnitude in 0.95..1.05) { "Quaternion $key is not normalized" }
     }
 
     private fun validateVector(parent: JSONObject, key: String, size: Int) {
         val values = parent.optJSONArray(key) ?: error("Missing vector $key")
         validateArray(values, size)
+    }
+
+    private fun validateBoolean(parent: JSONObject, key: String) {
+        require(parent.has(key) && parent.opt(key) is Boolean) { "Missing or invalid boolean $key" }
     }
 
     private fun validateArray(values: JSONArray, size: Int) {
