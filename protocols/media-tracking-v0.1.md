@@ -5,31 +5,28 @@ This document describes the current source-level wire formats. It does not imply
 ## Logical channels
 
 1. Control: session negotiation, capabilities, clock sync and errors.
-2. Media: low-latency encoded stereo video, phone/PC -> Quest.
-3. Tracking: head/hand/controller state, Quest -> phone/PC.
+2. Media: low-latency encoded stereo video, phone -> Quest.
+3. Tracking: head/hand/controller state, Quest -> phone.
 
 Wi-Fi uses separate TCP sockets:
 - Control: 47777 (newline-delimited JSON)
 - Video: 47778 (AVRM binary packets)
 - Tracking: 47779 (newline-delimited UTF-8 JSON)
-- PC runtime frame ingress: 47780 (JSON handshake followed by AVRM binary packets; reverse tracking uses AVTR packets)
 
 USB uses a single full-duplex ADB-forwarded TCP tunnel on Quest port 47877. It carries video and tracking; the control handshake remains Wi-Fi-only for now.
 
-## PC runtime ingress handshake
+## Local game-runtime bridge — planned, not implemented
 
-A PC runtime bridge connects to phone TCP 47780 and sends one UTF-8 JSON line:
-- type: pc_runtime_hello
-- protocol_major: 1
-- backend: openxr, openvr or oculus_pc
-- codec: h264
-- eye_layout: packed_sbs
+The intended Windows-game compatibility bridge runs **on the phone inside the Wine/Winlator environment** and communicates with the AndroidVR host service through local IPC. It does not connect from a separate Windows PC.
 
-The phone replies with pc_runtime_ready, protocol_major 1 and the accepted backend. The connection then carries complete AVRM video packets. The phone forwards received frames to the Quest over Wi-Fi media or the ADB USB tunnel.
+The local IPC contract still needs to be designed. It must carry:
+- session creation/destruction and capability negotiation;
+- Quest-derived predicted head/view poses and controller/hand actions;
+- game-submitted left/right eye images or graphics-resource handles;
+- frame timestamps, format changes and keyframe/control requests;
+- haptic events and session errors.
 
-The same TCP connection carries reverse tracking messages from phone to PC using AVTR framing. This is full-duplex: PC sends encoded video; phone sends Quest tracking JSON back to the PC bridge.
-
-The PC-side AvrmClient transport is implemented in pc-host. SDK-specific OpenXR/OpenVR/Oculus PC capture adapters are not implemented; each must obtain the game's stereo compositor output, encode H.264 and supply complete access units. The PC client exposes a tracking callback for incoming Quest samples.
+Port 47780 is no longer a PC ingress and is not currently used by the main Android host app. Do not expose a future local runtime IPC endpoint on the LAN by default.
 
 ## AVRM video packet
 
@@ -51,17 +48,9 @@ The 28-byte video metadata follows:
 - reserved (2 bytes)
 - complete H.264 access unit
 
-## AVTR tracking packet
+## AVTR — legacy PC experiment only
 
-Big-endian fixed 12-byte envelope:
-- 4 bytes magic: AVTR
-- 1 byte version (1)
-- 1 byte channel (3=tracking, 4=control)
-- 2 bytes reserved
-- 4 bytes payload length (maximum 32 KiB)
-- UTF-8 JSON payload
-
-Channel 3 carries Quest tracking samples from phone to PC. Channel 4 carries phone requests such as request_keyframe from phone to PC. The PC AvrmClient exposes separate tracking and control callbacks.
+The 12-byte AVTR envelope (channel 3 tracking, channel 4 control) was used by the retired separate-PC bridge. It is not required by the phone-hosted runtime architecture. A future local IPC contract should be designed for the actual Android/Wine process boundary rather than assuming this old network envelope is the right interface.
 
 ## AVUT USB tunnel packet
 
@@ -83,7 +72,7 @@ Each sample has type=tracking_sample, an OpenXR predicted display timestamp in t
 - Hands: active; array of every OpenXR hand joint with stable index, position, orientation, radius and position/orientation validity flags.
 - Controllers: grip pose validity, position/orientation, trigger, squeeze, thumbstick x/y, primary/secondary/menu/stick-click states.
 
-Positions and orientations use the Quest OpenXR local reference space. The phone must not use them for precision remote rendering until coordinate calibration and clock-offset synchronization are implemented.
+Positions and orientations use the Quest OpenXR local reference space. The phone-side XR session service must convert them into the coordinate space and clock domain expected by the game API bridge.
 
 ## Scheduling and limitations
 
