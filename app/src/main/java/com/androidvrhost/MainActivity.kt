@@ -176,6 +176,8 @@ class MainActivity : Activity() {
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
                 "Start stereo test stream here, then use the 2D preview or immersive OpenXR on Quest.\n\n" +
+                "PC: start PC runtime bridge on the phone, then connect a Windows AVRM client to the phone's TCP 47780 ingress. " +
+                "The PC-side SDK capture adapters are separate components.\n\n" +
                 "USB: open AndroidVR Client on Quest first, keep the phone as USB host, connect the Quest " +
                 "as the downstream device, enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
                 "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
@@ -519,7 +521,7 @@ class MainActivity : Activity() {
     }
 
     private fun statusText() =
-        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nPC source port: 47780\nUSB tunnel port: 47877\n" +
             "Transport: Not selected\nSession: IDLE"
 
     private fun refresh() {
