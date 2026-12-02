@@ -26,7 +26,7 @@ The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have 
 - Android OpenXR runtime registration/discovery and a native runtime library.
 - OpenXR system/view/FOV queries and predicted display timing.
 - Application-facing pose prediction, coordinate transforms and clock-domain conversion.
-- Controller action-state mapping, haptics and recenter.
+- Controller action-state mapping and recenter.
 - Eye-image resource handles, synchronization and frame submission.
 - GPU sharing, compositor and real-application frame capture.
 - Multi-client arbitration and durable background-session policy.
