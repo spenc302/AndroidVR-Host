@@ -16,6 +16,7 @@ import com.androidvrhost.transport.UsbDiagnostics
 import com.androidvrhost.transport.WifiHostServer
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.Collections
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -107,11 +108,13 @@ class MainActivity : Activity() {
 
     private fun startSelectedTransport() {
         if (transportSpinner.selectedItemPosition == 0) {
-            if (wifiServer != null) {
+            if (wifiServer != null && session.state != SessionState.State.ERROR) {
                 lastMessage = "Wi-Fi listener is already running."
                 refresh()
                 return
             }
+            wifiServer?.stop()
+            wifiServer = null
             session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
             wifiServer = WifiHostServer { message ->
                 runOnUiThread {
@@ -120,8 +123,8 @@ class MainActivity : Activity() {
                         state = if (message.startsWith("Connected to")) SessionState.State.CONNECTED
                         else if (message.contains("listening")) SessionState.State.DISCOVERING
                         else if (message.contains("stopped")) SessionState.State.IDLE
-                        else if (message.startsWith("Client disconnected") || message.startsWith("Wi-Fi host error"))
-                            SessionState.State.DISCONNECTED
+                        else if (message.startsWith("Client disconnected")) SessionState.State.DISCOVERING
+                        else if (message.startsWith("Wi-Fi host error")) SessionState.State.ERROR
                         else session.state
                     )
                     refresh()
@@ -139,8 +142,8 @@ class MainActivity : Activity() {
 
     private fun phoneIpv4Addresses(): String {
         return try {
-            val addresses = NetworkInterface.getNetworkInterfaces().toList()
-                .flatMap { it.inetAddresses.toList() }
+            val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
+            val addresses = interfaces.flatMap { Collections.list(it.inetAddresses) }
                 .filterIsInstance<Inet4Address>()
                 .filter { !it.isLoopbackAddress && it.isSiteLocalAddress }
                 .map { it.hostAddress ?: "" }
