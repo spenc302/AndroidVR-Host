@@ -361,6 +361,9 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
     XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
     std::ostringstream out;
     out << "{\"type\":\"tracking_sample\",\"time_ns\":" << time
+        << ",\"time_source\":\"quest_monotonic\","
+        << "\"coordinate_space\":{\"name\":\"local\",\"handedness\":\"right\","
+        << "\"units\":\"meters\",\"up\":\"+y\",\"forward\":\"-z\"}"
         << ",\"head\":{\"valid\":"
         << ((XR_SUCCEEDED(headResult) &&
              (head.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
