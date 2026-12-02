@@ -29,6 +29,20 @@
         "ANDROIDVR_ENABLE_OPENVR": "OFF",
         "ANDROIDVR_ENABLE_OCULUS_PC": "OFF"
       }
+    },
+    {
+      "name": "windows-openvr",
+      "displayName": "Native Windows SteamVR virtual HMD driver",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/windows-openvr",
+      "cacheVariables": {
+        "ANDROIDVR_ENABLE_MEDIA_FOUNDATION": "ON",
+        "ANDROIDVR_ENABLE_OPENVR": "ON",
+        "ANDROIDVR_ENABLE_OCULUS_PC": "OFF",
+        "ANDROIDVR_BUILD_TESTS": "ON",
+        "ANDROIDVR_OPENVR_SDK_ROOT": "$env{ANDROIDVR_OPENVR_SDK_ROOT}"
+      }
     }
   ],
   "buildPresets": [
@@ -39,6 +53,11 @@
     {
       "name": "colab-mingw-transport",
       "configurePreset": "colab-mingw-transport"
+    },
+    {
+      "name": "windows-openvr-release",
+      "configurePreset": "windows-openvr",
+      "configuration": "Release"
     }
   ]
 }
