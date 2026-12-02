@@ -28,7 +28,7 @@ class MediaTcpServer(
     private val queueLock = Any()
     @Volatile private var cachedCodecConfig: CodecConfig? = null
 
-    private data class CodecConfig(val bytes: ByteArray, val width: Int, val height: Int)
+    private data class CodecConfig(val bytes: ByteArray, val width: Int, val height: Int, val packedStereo: Boolean)
 
     val isRunning: Boolean get() = running
 
@@ -53,7 +53,7 @@ class MediaTcpServer(
                             cachedCodecConfig?.let { cached ->
                                 queue.offer(OutboundPacket(encodePacket(
                                     EncodedAccessUnit(cached.bytes, 0L, 2),
-                                    cached.width, cached.height, 0L
+                                    cached.width, cached.height, 0L, cached.packedStereo
                                 ), true))
                             }
                         }
@@ -127,17 +127,17 @@ class MediaTcpServer(
     }
 
     /** Cache codec setup for the next receiver, even if no Quest is connected yet. */
-    fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int): Boolean {
+    fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int, packedStereo: Boolean = true): Boolean {
         if (bytes.isEmpty()) return false
-        cachedCodecConfig = CodecConfig(bytes.copyOf(), width, height)
-        return sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L)
+        cachedCodecConfig = CodecConfig(bytes.copyOf(), width, height, packedStereo)
+        return sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L, packedStereo)
     }
 
     /** Queues a packet without blocking the encoder thread; drops the oldest stale frame if full. */
-    fun sendFrame(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
+    fun sendFrame(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long, packedStereo: Boolean = true): Boolean {
         if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES ||
             width <= 0 || height <= 0 || width % 2 != 0) return false
-        val packet = encodePacket(frame, width, height, frameId)
+        val packet = encodePacket(frame, width, height, frameId, packedStereo)
         synchronized(queueLock) {
             if (!running || client == null) return false
             val codecConfig = (frame.flags and FLAG_CODEC_CONFIG) != 0
@@ -167,7 +167,8 @@ class MediaTcpServer(
         frame: EncodedAccessUnit,
         width: Int,
         height: Int,
-        frameId: Long
+        frameId: Long,
+        packedStereo: Boolean
     ): ByteArray {
         val payloadLength = VIDEO_METADATA_BYTES + frame.bytes.size
         val packet = ByteArrayOutputStream(HEADER_BYTES + payloadLength)
@@ -186,7 +187,7 @@ class MediaTcpServer(
             data.writeLong(frame.presentationTimeUs * 1000L)
             data.writeInt(width)
             data.writeInt(height)
-            data.writeByte(EYE_PACKED_STEREO)
+            data.writeByte(if (packedStereo) EYE_PACKED_STEREO else EYE_MONO)
             data.writeByte(CODEC_H264)
             data.writeShort(0)
             data.write(frame.bytes)
@@ -212,6 +213,7 @@ class MediaTcpServer(
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
         private const val FLAG_CODEC_CONFIG = 2
+        private const val EYE_MONO = 1
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val HEADER_BYTES = 20
