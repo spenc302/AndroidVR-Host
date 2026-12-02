@@ -204,7 +204,7 @@ class QuestClientActivity : Activity() {
                     .put("protocol_minor", 0)
                     .put("client_name", "Meta Quest Client")
                     .put("capabilities", org.json.JSONArray()
-                        .put("pose_6dof").put("touch_input").put("hand_tracking")
+                        .put("pose_6dof").put("touch_input").put("hand_tracking").put("haptics")
                         .put("h264_side_by_side").put("openxr_gles")))
 
                 val readyLine = input.readLine() ?: error("Host did not confirm session")
@@ -422,6 +422,7 @@ class QuestClientActivity : Activity() {
                             .put("head_pose")
                             .put("touch_controllers")
                             .put("hand_tracking")
+                            .put("haptics")
                             .put("haptics")
                         usbTunnelServer?.sendControl(
                             JSONObject()
