@@ -1,6 +1,17 @@
 package com.androidvrhost
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import com.flyfishxu.kadb.usb.KadbUsb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import android.os.Bundle
 import android.graphics.Typeface
 import android.widget.ArrayAdapter
@@ -31,10 +42,41 @@ class MainActivity : Activity() {
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     private var testPatternRenderer: StereoTestPatternRenderer? = null
+    private val usbPermissionAction by lazy { "$"+"packageName.USB_PERMISSION" }
+    private var usbReceiverRegistered = false
+    private val usbPermissionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != usbPermissionAction) return
+            val device = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+            }
+            if (device == null) {
+                lastMessage = "USB permission response did not include a device."
+                refresh()
+            } else if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                probeUsbAdb(device)
+            } else {
+                lastMessage = "USB permission denied. Allow AndroidVR Host to access the Quest."
+                refresh()
+            }
+        }
+    }
+
     private var lastMessage = "Start the Wi-Fi listener, then connect from AndroidVR Client on Quest."
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val filter = IntentFilter(usbPermissionAction)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(usbPermissionReceiver, filter)
+        }
+        usbReceiverRegistered = true
         render()
     }
 
@@ -75,6 +117,10 @@ class MainActivity : Activity() {
             setOnClickListener { startSelectedTransport() }
         })
         page.addView(Button(this).apply {
+            text = "Connect Quest over USB (ADB)"
+            setOnClickListener { startUsbAdbConnection() }
+        })
+        page.addView(Button(this).apply {
             text = "Start stereo test stream"
             setOnClickListener { startStereoTestStream() }
         })
@@ -106,8 +152,8 @@ class MainActivity : Activity() {
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
                 "Start stereo test stream here and Connect video receiver on Quest.\n\n" +
                 "USB: keep the phone as USB host, connect the Quest as the downstream device, " +
-                "enable Quest Developer Mode and USB debugging, then approve both Android USB " +
-                "access and the Quest's Allow USB debugging prompt. Keep this app open.",
+                "enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
+                "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
@@ -127,6 +173,66 @@ class MainActivity : Activity() {
         })
         setContentView(ScrollView(this).apply { addView(page) })
         refresh()
+    }
+
+    private fun startUsbAdbConnection() {
+        val manager = getSystemService(UsbManager::class.java)
+        val device = manager.deviceList.values.firstOrNull(::hasAdbInterface)
+        if (device == null) {
+            lastMessage = "No ADB USB interface found. Check the hub/cable, Quest Developer Mode, " +
+                "USB debugging, and whether the Quest is exposing its ADB interface."
+            refresh()
+            return
+        }
+        if (!manager.hasPermission(device)) {
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val permissionIntent = PendingIntent.getBroadcast(
+                this, 4107, Intent(usbPermissionAction).setPackage(packageName), flags
+            )
+            manager.requestPermission(device, permissionIntent)
+            lastMessage = "Waiting for phone USB permission. Approve it, then approve the separate " +
+                "Allow USB debugging prompt inside Quest."
+            refresh()
+            return
+        }
+        probeUsbAdb(device)
+    }
+
+    private fun hasAdbInterface(device: UsbDevice): Boolean {
+        for (index in 0 until device.interfaceCount) {
+            val usbInterface = device.getInterface(index)
+            if (usbInterface.interfaceClass == 0xFF &&
+                usbInterface.interfaceSubclass == 0x42 &&
+                usbInterface.interfaceProtocol == 0x01) return true
+        }
+        return false
+    }
+
+    private fun probeUsbAdb(device: UsbDevice) {
+        lastMessage = "ADB USB interface found. Authenticating with Quest…"
+        refresh()
+        Thread({
+            val result = runCatching {
+                runBlocking(Dispatchers.IO) {
+                    KadbUsb.create(applicationContext, device).use { adb ->
+                        val response = adb.shell("echo ANDROIDVR_USB_OK; getprop ro.product.model")
+                        check(response.exitCode == 0) {
+                            "ADB shell failed ($"+"{response.exitCode}): $"+"{response.output}"
+                        }
+                        response.output.trim().ifBlank { "ADB shell connected." }
+                    }
+                }
+            }
+            runOnUiThread {
+                lastMessage = result.fold(
+                    onSuccess = { "ADB over USB authenticated successfully. Quest response: $it. " +
+                        "Direct ADB USB is now integrated; persistent media/control forwarding is next." },
+                    onFailure = { "ADB USB connection failed: $"+"{it.message ?: it.javaClass.simpleName}" }
+                )
+                refresh()
+            }
+        }, "AndroidVR-USB-ADB-Probe").apply { isDaemon = true; start() }
     }
 
     private fun startStereoTestStream() {
@@ -261,6 +367,10 @@ class MainActivity : Activity() {
         trackingServer = null
         mediaServer?.stop()
         mediaServer = null
+        if (usbReceiverRegistered) {
+            try { unregisterReceiver(usbPermissionReceiver) } catch (_: Exception) {}
+            usbReceiverRegistered = false
+        }
         super.onDestroy()
     }
 
