@@ -368,8 +368,8 @@ class MainActivity : Activity() {
             onFrame = { unit, width, height, frameId ->
                 if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                     cachedUsbCodecConfig = unit
-                    mediaServer?.sendCodecConfig(unit.bytes, width, height)
-                } else {
+                    if (usbTunnelClient == null) mediaServer?.sendCodecConfig(unit.bytes, width, height)
+                } else if (usbTunnelClient == null) {
                     mediaServer?.sendFrame(unit, width, height, frameId)
                 }
                 usbTunnelClient?.sendVideo(unit, width, height, frameId)
@@ -418,7 +418,8 @@ class MainActivity : Activity() {
                         cachedUsbCodecConfig = unit
                     }
                     usbTunnelClient?.sendVideo(unit, width, height, frameId)
-                }
+                },
+                sendToWifi = { usbTunnelClient == null }
             )
             val encoderSurface = pipeline.start()
             val renderer = StereoTestPatternRenderer(
