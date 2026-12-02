@@ -68,6 +68,13 @@ class PcFrameIngressServer(
                             stream.flush()
                             output = stream
                             outgoing.clear()
+                            outgoing.offer(
+                                OutboundPacket(
+                                    CHANNEL_CONTROL,
+                                    JSONObject().put("type", "request_keyframe").toString().toByteArray(Charsets.UTF_8),
+                                    true
+                                )
+                            )
                             onStatus("PC runtime bridge connected: $backend")
                             writer = Thread({
                                 while (running && client === accepted) {
