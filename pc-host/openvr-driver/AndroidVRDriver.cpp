@@ -75,6 +75,7 @@ vr::DriverPose_t toDriverPose(const TrackedPose& source) {
 
 class HmdDisplay final : public vr::IVRDisplayComponent {
 public:
+    explicit HmdDisplay(const DriverConfig& config) : config_(config) {}
     void GetWindowBounds(std::int32_t* x, std::int32_t* y,
                          std::uint32_t* width, std::uint32_t* height) override {
         *x = 0; *y = 0; *width = config_.eyeWidth * 2; *height = config_.eyeHeight;
