@@ -52,6 +52,7 @@ public:
                         RuntimeBackend backend);
     bool sendFrame(const EncodedFrameView& frame);
     void setTrackingCallback(std::function<void(const std::string&)> callback);
+    void setControlCallback(std::function<void(const std::string&)> callback);
     void close();
     bool connected() const;
 
@@ -74,6 +75,7 @@ private:
     std::thread readerThread_;
     std::mutex callbackMutex_;
     std::function<void(const std::string&)> trackingCallback_;
+    std::function<void(const std::string&)> controlCallback_;
 };
 
 } // namespace androidvr
