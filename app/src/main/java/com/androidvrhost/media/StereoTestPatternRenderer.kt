@@ -16,7 +16,8 @@ import java.nio.FloatBuffer
 class StereoTestPatternRenderer(
     private val target: Surface,
     private val width: Int,
-    private val height: Int
+    private val height: Int,
+    private val onError: (String) -> Unit = {}
 ) {
     @Volatile private var running = false
     private var worker: Thread? = null
@@ -100,8 +101,9 @@ class StereoTestPatternRenderer(
             }
             GLES20.glDisableVertexAttribArray(positionLocation)
             GLES20.glDeleteProgram(program)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             running = false
+            onError(error.message ?: error.javaClass.simpleName)
         } finally {
             if (display != EGL14.EGL_NO_DISPLAY) {
                 try { EGL14.eglMakeCurrent(
