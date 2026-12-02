@@ -42,6 +42,8 @@ class QuestClientActivity : Activity() {
     @Volatile private var mediaClient: MediaTcpClient? = null
     @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
     @Volatile private var xrVideoPackedStereo = true
+    @Volatile private var xrVideoWidth = VIDEO_WIDTH
+    @Volatile private var xrVideoHeight = VIDEO_HEIGHT
     @Volatile private var xrVideoSurface: Surface? = null
     @Volatile private var xrDecoder: H264SurfaceDecoder? = null
     @Volatile private var usbTunnelConnected = false
@@ -357,6 +359,8 @@ class QuestClientActivity : Activity() {
                 try {
                     client.readLoop(host, MEDIA_PORT) { frame ->
                         xrVideoPackedStereo = frame.packedStereo
+                        xrVideoWidth = frame.width
+                        xrVideoHeight = frame.height
                         synchronized(this@QuestClientActivity) {
                             val active = decoder ?: H264SurfaceDecoder(
                                 frame.width, frame.height, surface
@@ -396,6 +400,12 @@ class QuestClientActivity : Activity() {
     }
 
     fun isOpenXrPackedStereo(): Boolean = xrVideoPackedStereo
+
+    fun getOpenXrVideoAspect(): Float {
+        val height = xrVideoHeight.coerceAtLeast(1)
+        val width = if (xrVideoPackedStereo) (xrVideoWidth / 2).coerceAtLeast(1) else xrVideoWidth.coerceAtLeast(1)
+        return width.toFloat() / height.toFloat()
+    }
 
     /** Invoked on the OpenXR render thread; updates the GL external texture. */
     fun updateOpenXrVideoTexture(): FloatArray? {
@@ -454,6 +464,8 @@ class QuestClientActivity : Activity() {
         try {
             val frame = MediaTcpClient.decodePacket(packet)
             xrVideoPackedStereo = frame.packedStereo
+            xrVideoWidth = frame.width
+            xrVideoHeight = frame.height
             val surface = xrVideoSurface ?: mediaSurfaceView.holder.surface
             if (!surface.isValid) return
             val decoder = xrDecoder ?: H264SurfaceDecoder(
