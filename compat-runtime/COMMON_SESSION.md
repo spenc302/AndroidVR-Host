@@ -46,9 +46,9 @@ OpenXR is the first end-to-end vertical slice. OpenVR and Oculus PC API targets 
 
 ## Tracking and input
 
-Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints and tracking validity.
+Quest -> phone: timestamped head pose, per-eye FOV/resolution, controller poses/buttons/triggers/sticks, hand joints and tracking validity.
 
-The service validates and stores the latest JSON sample and receipt time, including the Quest's per-eye FOV angles when available. A four-timestamp NTP-style offset estimate is collected over both Wi-Fi and USB, and the service can annotate samples with an estimated phone-clock timestamp. Coordinate conversion, clock drift estimation, prediction, stale-sample policy and typed action mapping are still required before these samples are a precision application-facing tracking source.
+The service validates and stores the latest JSON sample and receipt time, including the Quest's per-eye FOV angles and recommended swapchain resolutions when available. A four-timestamp NTP-style offset estimate is collected over both Wi-Fi and USB, and the service can annotate samples with an estimated phone-clock timestamp. Coordinate conversion, clock drift estimation, prediction, stale-sample policy and typed action mapping are still required before these samples are a precision application-facing tracking source.
 
 ## Eye-image submission
 
