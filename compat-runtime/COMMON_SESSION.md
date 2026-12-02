@@ -17,6 +17,7 @@ The current interface supports:
 - `getLatestTrackingJson()` — most recently received Quest tracking sample.
 - `updateTrackingSample(json)` — update the sample from either Wi-Fi or USB tracking input.
 - `setApplicationState(state)` — set `idle`, `starting`, `running`, `stopping` or `error`.
+- `requestHaptic(hand, amplitude, durationNs, frequencyHz)` — validated haptic request dispatched through a registered Binder callback to the active USB or Wi-Fi Quest control route.
 
 The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have been removed. Binder is the Android-native control boundary; this first slice is app-private and is not yet a public cross-package API for a separately installed compatibility environment.
 
@@ -39,7 +40,7 @@ The eventual API adapters map their API-specific calls onto shared service opera
 - locate views and spaces;
 - query action/input state;
 - submit eye images with explicit ownership and synchronization;
-- apply haptics and recenter.
+- apply haptics through the Quest OpenXR vibration-output action; recenter remains unimplemented.
 
 OpenXR is the first end-to-end vertical slice. OpenVR and Oculus PC API targets remain separate adapters over the same session semantics; the shared service does not imply that all three APIs are already supported.
 
