@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
+    @Volatile private var lastUsbTrackingUiUpdateMs = 0L
     private var testPatternRenderer: StereoTestPatternRenderer? = null
     @Volatile private var usbTunnelClient: UsbTunnelClient? = null
     @Volatile private var adbSession: AutoCloseable? = null
@@ -163,7 +164,7 @@ class MainActivity : Activity() {
         page.addView(text(
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
-                "Start stereo test stream here and Connect video receiver on Quest.\n\n" +
+                "Start stereo test stream here, then use the 2D preview or immersive OpenXR on Quest.\n\n" +
                 "USB: open AndroidVR Client on Quest first, keep the phone as USB host, connect the Quest " +
                 "as the downstream device, enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
                 "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
@@ -257,17 +258,29 @@ class MainActivity : Activity() {
                         try {
                             val tunnel = UsbTunnelClient(
                                 onTracking = { sample ->
-                                    runOnUiThread {
-                                        lastMessage = "USB tracking sample received (" + sample.length + " bytes)."
-                                        refresh()
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastUsbTrackingUiUpdateMs >= 1_000L) {
+                                        lastUsbTrackingUiUpdateMs = now
+                                        runOnUiThread {
+                                            lastMessage = "USB tracking sample received (" + sample.length + " bytes)."
+                                            refresh()
+                                        }
                                     }
                                 },
                                 onStatus = { message ->
-                                    if (message.startsWith("USB tunnel receiver stopped") ||
-                                        message.startsWith("USB tunnel send failed")) {
-                                        usbTunnelRunning = false
+                                    val disconnected = message.startsWith("USB tunnel receiver stopped") ||
+                                        message.startsWith("USB tunnel send failed")
+                                    if (disconnected) usbTunnelRunning = false
+                                    runOnUiThread {
+                                        if (disconnected) {
+                                            usbTunnelClient = null
+                                            if (session.transport == TransportKind.USB) {
+                                                session = session.copy(state = SessionState.State.DISCONNECTED)
+                                            }
+                                        }
+                                        lastMessage = message
+                                        refresh()
                                     }
-                                    runOnUiThread { lastMessage = message; refresh() }
                                 }
                             )
                             tunnel.connect()
@@ -355,9 +368,9 @@ class MainActivity : Activity() {
             mediaPipeline = pipeline
             testPatternRenderer = renderer
             renderer.start()
+            val route = if (usbTunnelClient != null) "ADB USB tunnel" else "Wi-Fi port 47778"
             lastMessage = "Packed side-by-side H.264 test pattern is running at ${TEST_WIDTH}x${TEST_HEIGHT}. " +
-                if (usbTunnelClient != null) "Sending video through the ADB USB tunnel." 
-                else "Sending video over Wi-Fi port 47778."
+                "Sending video through $route."
         } catch (error: Exception) {
             stopStereoTestStream()
             lastMessage = "Unable to start stereo test stream: ${error.message ?: error.javaClass.simpleName}"
