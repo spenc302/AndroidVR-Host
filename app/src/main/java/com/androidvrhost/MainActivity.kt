@@ -244,6 +244,7 @@ class MainActivity : Activity() {
                 mediaServer?.stop()
                 mediaServer = null
                 runCatching { runtimeSession?.setApplicationState("idle") }
+                stopRuntimeSessionService()
                 session = session.copy(state = SessionState.State.IDLE)
                 lastMessage = "Host stopped."
                 refresh()
@@ -659,6 +660,16 @@ class MainActivity : Activity() {
             Context.BIND_AUTO_CREATE
         )
         if (!runtimeServiceBound) lastMessage = "Unable to bind the Android runtime service."
+    }
+
+    private fun stopRuntimeSessionService() {
+        runCatching { runtimeSession?.unregisterCallback(runtimeCallback) }
+        if (runtimeServiceBound) {
+            unbindService(runtimeServiceConnection)
+            runtimeServiceBound = false
+        }
+        runtimeSession = null
+        stopService(Intent(this, RuntimeSessionService::class.java))
     }
 
     private fun publishTrackingSample(sample: String) {
