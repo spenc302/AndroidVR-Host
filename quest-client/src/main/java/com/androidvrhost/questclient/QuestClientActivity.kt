@@ -283,7 +283,6 @@ class QuestClientActivity : Activity() {
 
     private fun stopMediaReceiver() {
         mediaGeneration++
-        mediaGeneration++
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
