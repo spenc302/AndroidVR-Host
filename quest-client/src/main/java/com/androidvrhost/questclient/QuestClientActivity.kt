@@ -2,6 +2,7 @@ package com.androidvrhost.questclient
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -229,7 +230,9 @@ class QuestClientActivity : Activity() {
                     when (message.optString("type")) {
                         "ping" -> send(output, JSONObject()
                             .put("type", "pong")
-                            .put("timestamp_ms", message.optLong("timestamp_ms")))
+                            .put("timestamp_ms", message.optLong("timestamp_ms"))
+                            .put("host_send_ns", message.optLong("host_send_ns"))
+                            .put("quest_time_ns", SystemClock.elapsedRealtimeNanos()))
                         "stop_stream" -> setStatus("Host stopped the stream.")
                         "haptic" -> handleHapticControl(message)
                     }
