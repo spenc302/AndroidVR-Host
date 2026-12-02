@@ -462,13 +462,11 @@ public:
     vr::EVRInitError Init(vr::IVRDriverContext* context) override {
         VR_INIT_SERVER_DRIVER_CONTEXT(context);
         char configuredAddress[256]{};
-        vr::EVRSettingsError settingsError = vr::VRSettingsError_None;
         if (vr::VRSettings()) {
             vr::VRSettings()->GetString("driver_androidvr", "phoneAddress",
-                configuredAddress, sizeof(configuredAddress), &settingsError);
+                configuredAddress, sizeof(configuredAddress));
         }
-        phoneAddress_ = settingsError == vr::VRSettingsError_None && configuredAddress[0]
-            ? configuredAddress : "192.168.1.2";
+        phoneAddress_ = configuredAddress[0] ? configuredAddress : "192.168.1.2";
         const char* environmentAddress = std::getenv("ANDROIDVR_PHONE_IP");
         if (environmentAddress && *environmentAddress) phoneAddress_ = environmentAddress;
 
