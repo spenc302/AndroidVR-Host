@@ -1,6 +1,6 @@
 # Building AndroidVR Host on Android
 
-This repository targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion pins Android NDK 28.2.13676358 and CMake 3.22.1 for native OpenXR/GLES code. The project opts out of AGP's built-in Kotlin and new DSL because it applies the external Kotlin Android plugin explicitly.
+This repository targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion pins Android NDK 28.2.13676358 and CMake 3.22.1 for native OpenXR/GLES code. The phone host includes a MediaProjection foreground service for optional user-approved 2D screen mirroring; Android displays a system screen-sharing consent prompt and an ongoing notification. The project opts out of AGP's built-in Kotlin and new DSL because it applies the external Kotlin Android plugin explicitly.
 
 ## Import and sync
 
