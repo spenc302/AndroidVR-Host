@@ -329,38 +329,48 @@ class QuestClientActivity : Activity() {
     private fun startOpenXrMediaReceiver(surface: Surface) {
         val host = addressInput.text.toString().trim()
         if (host.isBlank() || mediaRunning) return
-        val client = MediaTcpClient()
-        mediaClient = client
         mediaRunning = true
         mediaExecutor.execute {
-            var decoder: H264SurfaceDecoder? = null
-            try {
-                client.readLoop(host, MEDIA_PORT) { frame ->
+            while (mediaRunning && !Thread.currentThread().isInterrupted) {
+                val client = MediaTcpClient()
+                mediaClient = client
+                var decoder: H264SurfaceDecoder? = null
+                try {
+                    client.readLoop(host, MEDIA_PORT) { frame ->
+                        synchronized(this@QuestClientActivity) {
+                            val active = decoder ?: H264SurfaceDecoder(
+                                frame.width, frame.height, surface
+                            ).also {
+                                it.start()
+                                decoder = it
+                                xrDecoder = it
+                            }
+                            if (!active.queueAccessUnit(frame)) {
+                                Thread.sleep(2)
+                                active.queueAccessUnit(frame)
+                            }
+                            active.renderAvailable()
+                        }
+                    }
+                } catch (error: Exception) {
+                    if (mediaRunning) {
+                        setStatus("Immersive media receiver: " +
+                            (error.message ?: "disconnected") + " · retrying")
+                    }
+                } finally {
                     synchronized(this@QuestClientActivity) {
-                        val active = decoder ?: H264SurfaceDecoder(
-                            frame.width, frame.height, surface
-                        ).also {
-                            it.start()
-                            decoder = it
-                            xrDecoder = it
-                        }
-                        if (!active.queueAccessUnit(frame)) {
-                            Thread.sleep(2)
-                            active.queueAccessUnit(frame)
-                        }
-                        active.renderAvailable()
+                        decoder?.stop()
+                        if (xrDecoder === decoder) xrDecoder = null
+                    }
+                    if (mediaClient === client) mediaClient = null
+                }
+                if (mediaRunning) {
+                    try { Thread.sleep(1_000) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
                     }
                 }
-            } catch (error: Exception) {
-                if (mediaRunning) setStatus("Immersive media receiver: ${error.message ?: "disconnected"}")
-            } finally {
-                synchronized(this@QuestClientActivity) {
-                    decoder?.stop()
-                    if (xrDecoder === decoder) xrDecoder = null
-                }
-                mediaRunning = false
-                if (mediaClient === client) mediaClient = null
             }
+            mediaRunning = false
         }
     }
 
