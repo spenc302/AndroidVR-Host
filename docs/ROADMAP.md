@@ -40,13 +40,15 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Quest decoder output to SurfaceTexture
 - [x] OpenXR GLES session, frame loop and per-eye color swapchains
 - [x] Render decoded left/right halves into matching OpenXR eye swapchains
+- [x] PC H.264 ingress on phone TCP 47780
+- [x] Windows-side AVRM transport client and runtime-capture adapter interface
+- [ ] Implement SDK-specific OpenXR/OpenVR/Oculus PC capture adapters
 - [ ] Compile and test the complete Wi-Fi and USB paths
-- [ ] Replace test chart with real PC/game capture
 - [ ] Add frame pacing, keyframe recovery, clock sync and latency metrics
 
 ## v0.5 — Tracking and input
 - [x] Enable XR_EXT_hand_tracking when advertised
-- [x] Create left/right hand trackers and locate joints
+- [x] Create left/right hand trackers and locate all hand joints
 - [x] Sample head pose from the OpenXR view space
 - [x] Create Oculus Touch interaction profile bindings
 - [x] Sample grip pose, trigger, squeeze, thumbstick and button states
@@ -56,10 +58,10 @@ Checkboxes distinguish source implementation from physical verification. A check
 
 ## Later — PC runtime compatibility
 - [ ] Windows PC capture/streaming companion
-- [ ] OpenXR PC runtime adapter
-- [ ] OpenVR/SteamVR adapter
-- [ ] Oculus PC SDK adapter
+- [ ] OpenXR PC runtime capture adapter
+- [ ] OpenVR/SteamVR compositor capture adapter
+- [ ] Oculus PC SDK compositor capture adapter
 - [ ] Runtime selection and capability negotiation
 - [ ] Windows graphics capture, encoder and transport integration
 
-The Quest Android client is an OpenXR runtime client. OpenVR and Oculus PC API support requires a separate PC-side adapter/runtime bridge; it is not implemented by the Android app.
+The Quest Android client is an OpenXR runtime client. OpenVR and Oculus PC API support requires separate PC-side adapters/runtime bridge; the common transport is present, but SDK-specific capture is not.
