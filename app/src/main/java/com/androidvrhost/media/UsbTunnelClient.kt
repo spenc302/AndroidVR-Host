@@ -82,6 +82,8 @@ class UsbTunnelClient(
                 try { connection.close() } catch (_: Exception) {}
                 if (socket === connection) socket = null
                 output = null
+                writer?.interrupt()
+                outgoing.clear()
             }
         }, "AndroidVR-USB-Tunnel-Reader").apply { isDaemon = true; start() }
         writer = Thread({
