@@ -6,9 +6,9 @@ Android-first experimental PCVR host for Android phones and Meta Quest headsets.
 
 The phone remains the USB host; the Quest is the USB peripheral. USB data is bidirectional: Quest-to-phone tracking/input and phone-to-Quest media can share a USB bulk link.
 
-The phone app now includes USB descriptor inspection and a generic bidirectional bulk-endpoint transport. This is transport groundwork, not yet a verified Quest USB session: the Quest must expose a compatible peripheral interface. The Wi-Fi TCP control handshake remains the only end-to-end connection prototype currently implemented.
+The phone app now includes USB descriptor inspection and a generic bidirectional bulk-endpoint transport. This is transport groundwork, not yet a verified Quest USB session: the Quest must expose a compatible peripheral interface. The Wi-Fi TCP control handshake remains the only verified end-to-end connection prototype. A separate framed TCP media sender/receiver has now been added on port 47778, but it has not been connected to the codec adapters or tested on devices.
 
-Stereo-video and tracking packet contracts are documented in [protocols/media-tracking-v0.1.md](protocols/media-tracking-v0.1.md). They define the intended H.264 stereo frame metadata, timestamps, tracking samples and channel framing; capture, decode, immersive presentation and OpenXR hand tracking are not implemented yet.
+The phone has a MediaCodec surface-input H.264 encoder adapter; the Quest has a MediaCodec H.264 decoder adapter; and the Wi-Fi media transport uses a bounded AVRM frame envelope with packed side-by-side stereo metadata. These are source-level building blocks only: no stereo renderer, OpenXR output Surface, or live stream is complete. Stereo-video and tracking packet contracts are documented in [protocols/media-tracking-v0.1.md](protocols/media-tracking-v0.1.md). They define the intended H.264 stereo frame metadata, timestamps, tracking samples and channel framing; capture, decode, immersive presentation and OpenXR hand tracking are not implemented yet.
 
 ## USB wiring target
 
