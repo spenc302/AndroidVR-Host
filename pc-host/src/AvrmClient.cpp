@@ -233,7 +233,7 @@ void AvrmClient::setControlCallback(
 
 bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
     if (!frame.bytes || frame.length == 0 || frame.width == 0 || frame.height == 0 ||
-        (frame.width % 2) != 0 || frame.width > 16384 || frame.height > 16384)
+        (frame.width % 2) != 0 || (frame.height % 2) != 0 || frame.width > 16384 || frame.height > 16384)
         return false;
     // Subtract before comparing so an attacker-controlled size_t cannot wrap.
     if (frame.length > kMaxPacketBytes - kVideoMetadataBytes) return false;
