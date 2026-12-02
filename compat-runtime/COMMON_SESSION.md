@@ -1,27 +1,53 @@
-# Common XR session contract — design draft
+# Common XR session contract
 
-All API bridges (OpenXR, OpenVR and Oculus PC API) use one phone-side XR session service. This is a logical contract, not an implemented ABI or IPC protocol.
+OpenXR, OpenVR and Oculus PC API adapters share one phone-side XR session service. The Quest companion remains the physical headset client and provides tracking/input while presenting the phone's encoded stereo output.
 
-## Session lifecycle
+## Implemented phone-local IPC slice
 
-- `createSession(clientApi, requestedCapabilities)`
-- `destroySession(sessionId)`
-- `getSystemProperties(sessionId)`
-- `getViewConfiguration(sessionId)`
-- `waitFrame(sessionId)` -> predicted display time, period and should-render
-- `beginFrame(sessionId, frameId)`
-- `endFrame(sessionId, frameId, submittedLayers)`
+The Android host exposes a newline-delimited JSON control endpoint on **127.0.0.1:47780 only**. It is loopback-bound and is not exposed to the LAN or Quest transport.
+
+The first message is:
+
+```json
+{"type":"hello","protocol_major":1,"api":"openxr","token":"<64-character pairing token>"}
+```
+
+Supported `api` values: `openxr`, `openvr`, `oculus`.
+
+The host replies with `hello_ack`, a session ID and explicit capability flags. Every subsequent request is one JSON object per line and receives one JSON response per line. Optional `request_id` values are echoed.
+
+Implemented requests:
+- `ping` -> `pong` with the phone monotonic clock.
+- `get_status` -> session ID, application state and tracking freshness.
+- `get_tracking` -> latest valid Quest tracking sample or null.
+- `set_application_state` -> set one of `idle`, `starting`, `running`, `stopping`, `error`.
+- `close` -> acknowledge and close the client session.
+
+The pairing token is generated once and stored in Android app-private preferences. The host UI displays it so a future Winlator integration can pass it to the adapter. Do not send it over Wi-Fi or expose it in logs.
+
+Not implemented yet and explicitly reported as unsupported:
+- Quest view/FOV configuration queries.
+- Eye-image resource handles, synchronization and frame submission.
+- Controller action state mapping beyond the raw tracking sample.
+- Haptic and recenter commands.
+- Multi-client sessions and adapter lifecycle arbitration.
+
+## Session lifecycle model
+
+The eventual API adapters map their API-specific calls onto shared service operations:
+- create/destroy session;
+- query system and view properties;
+- wait/begin/end frame with predicted display timing;
+- locate views and spaces;
+- query action/input state;
+- submit eye images with explicit ownership and synchronization;
+- apply haptics and recenter.
 
 ## Tracking and input
 
-- `locateViews(sessionId, predictedDisplayTime)`
-- `locateSpace(sessionId, space, baseSpace, predictedDisplayTime)`
-- `getActionState(sessionId, action)`
-- `getHandJoints(sessionId, hand, predictedDisplayTime)`
-- `applyHaptic(sessionId, handOrController, amplitude, duration, frequency)`
-- `recenter(sessionId, referenceSpace)`
+The service stores timestamped Quest tracking samples. The sample contains head pose and validity, optional left/right hand joints, and controller data when supplied by the Quest client.
 
-The source data is Quest tracking. The service owns coordinate conversion, timestamp-domain conversion, stale-sample rejection and prediction policy. API-specific adapters translate the common data into the exact structures and semantics each game API expects.
+Coordinate conversion, clock-domain conversion, prediction and stale-sample policy still need implementation before using these samples as a precision application-facing tracking source.
 
 ## Eye-image submission
 
@@ -33,16 +59,8 @@ The API-specific bridge must provide the game-submitted left/right eye images wi
 
 The host capture path must not assume every game submits one packed side-by-side texture. It should normalize two eye images into the Android encoder's selected format, using GPU sharing where possible and a controlled copy/readback fallback otherwise.
 
-## Capability negotiation
-
-Every adapter reports supported and unsupported capabilities explicitly. The common service must not claim features it cannot provide. Initial target: stereo views, 6DoF head pose, two controllers, basic buttons/triggers/sticks, frame submission and session lifecycle. Hand tracking and haptics are negotiated independently.
-
-## IPC is still an open design decision
-
-The service/bridge boundary must work between Android app code and the Windows-ABI compatibility modules loaded by Wine/Winlator. Decide between loopback sockets, Binder-mediated service access or another mechanism only after validating process/network namespace behavior and the Wine loading model. The retired TCP 47780 PC ingress is not the protocol.
-
 ## API mapping rule
 
-- OpenXR, OpenVR and Oculus API adapters must all be represented in the architecture and share this contract from the beginning.
+- OpenXR, OpenVR and Oculus API adapters all use this contract.
 - API-specific differences remain in each adapter; do not force incompatible API semantics into one lowest-common-denominator call.
 - OpenXR is the first end-to-end vertical slice, not the only planned API.
