@@ -58,7 +58,7 @@ One H.264 frame contains both eyes side-by-side: total encoded width is twice th
 ## Remaining engineering work
 
 - Integrate application launch/lifecycle with the phone-side compatibility environment.
-- Extend the new loopback IPC service with view configuration, action state, haptics and session timing.
+- Extend the Binder/AIDL session service with view configuration, action state, recenter and predicted frame timing; the haptic return path is now implemented.
 - Implement the OpenXR runtime adapter, followed by OpenVR and Oculus PC API adapters.
 - Implement a native phone-side OpenXR runtime and true per-eye image submission; MediaProjection only supplies mono 2D screen content.
 - Transfer real application eye images into the phone capture/encode path with explicit synchronization and bounded buffering.
