@@ -70,7 +70,10 @@ class MediaTcpServer(
             stream.writeInt(MAGIC)
             stream.writeByte(VERSION)
             stream.writeByte(CHANNEL_VIDEO)
-            stream.writeShort(if (keyFrame) FLAG_KEY_FRAME else 0)
+            val codecConfig = (frame.flags and 2) != 0
+            val packetFlags = (if (keyFrame) FLAG_KEY_FRAME else 0) or
+                (if (codecConfig) FLAG_CODEC_CONFIG else 0)
+            stream.writeShort(packetFlags)
             stream.writeInt(payloadLength)
             stream.writeLong(sequence.getAndIncrement())
             stream.writeLong(frameId)
@@ -106,6 +109,7 @@ class MediaTcpServer(
         private const val VERSION = 1
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
+        private const val FLAG_CODEC_CONFIG = 2
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val VIDEO_METADATA_BYTES = 28
