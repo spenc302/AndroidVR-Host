@@ -378,7 +378,11 @@ class MainActivity : Activity() {
             runOnUiThread {
                 usbTunnelRunning = false
                 if (session.transport == TransportKind.USB) {
-                    session = session.copy(state = SessionState.State.DISCONNECTED)
+                    session = session.copy(
+                        transport = if (wifiControlConnected) TransportKind.WIFI else TransportKind.USB,
+                        state = if (wifiControlConnected) SessionState.State.CONNECTED
+                            else SessionState.State.DISCONNECTED
+                    )
                 }
                 lastMessage = result.fold(
                     onSuccess = { "ADB USB tunnel closed. Quest response: $it" },
