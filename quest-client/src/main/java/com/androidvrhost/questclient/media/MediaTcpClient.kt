@@ -104,7 +104,7 @@ class MediaTcpClient {
                 val bytes = ByteArray(payloadLength - VIDEO_METADATA_BYTES)
                 input.readFully(bytes)
                 return VideoAccessUnit(
-                    frameId, ptsNs, width, height, true, codec,
+                    frameId, ptsNs, width, height, eyeMode == EYE_PACKED_STEREO, codec,
                     (flags and FLAG_KEY_FRAME) != 0,
                     (flags and FLAG_CODEC_CONFIG) != 0, bytes
                 )
