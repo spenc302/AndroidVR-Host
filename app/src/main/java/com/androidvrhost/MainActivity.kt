@@ -63,6 +63,8 @@ class MainActivity : Activity() {
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
     private var runtimeSession: IRuntimeSession? = null
+    @Volatile private var latestClockOffsetNs: Long? = null
+    @Volatile private var latestClockRoundTripNs: Long? = null
     private var runtimeServiceBound = false
     private lateinit var appSearch: EditText
     private lateinit var appLibraryContainer: LinearLayout
@@ -104,6 +106,9 @@ class MainActivity : Activity() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             runtimeSession = IRuntimeSession.Stub.asInterface(service)
             runCatching { runtimeSession?.registerCallback(runtimeCallback) }
+            latestClockOffsetNs?.let { offset ->
+                latestClockRoundTripNs?.let { rtt -> runCatching { runtimeSession?.updateClockSync(offset, rtt) } }
+            }
             lastMessage = "Android-native Binder runtime service connected."
             refresh()
         }
@@ -557,6 +562,12 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun publishClockSync(offsetNs: Long, roundTripNs: Long) {
+        latestClockOffsetNs = offsetNs
+        latestClockRoundTripNs = roundTripNs
+        runCatching { runtimeSession?.updateClockSync(offsetNs, roundTripNs) }
+    }
+
     private fun forwardEncodedUnitToUsbOrWifi(
         unit: EncodedAccessUnit,
         width: Int,
@@ -840,7 +851,7 @@ class MainActivity : Activity() {
             ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
-            wifiServer = WifiHostServer { message ->
+            wifiServer = WifiHostServer(onStatus = { message ->
                 runOnUiThread {
                     lastMessage = message
                     when {
@@ -863,7 +874,7 @@ class MainActivity : Activity() {
                     )
                     refresh()
                 }
-            }.also { it.start() }
+            }, onClockSync = { offsetNs, roundTripNs -> publishClockSync(offsetNs, roundTripNs) }).also { it.start() }
             lastMessage = "Starting Wi-Fi listeners on TCP ports 47777 (control), 47778 (video), and 47779 (tracking)…"
             refresh()
         } else {
