@@ -1,0 +1,10 @@
+{
+  "alwaysActivate": true,
+  "name": "androidvr",
+  "directory": "",
+  "resourceOnly": false,
+  "hmd_presence": [
+    "*.*"
+  ],
+  "redirectsDisplay": true
+}
