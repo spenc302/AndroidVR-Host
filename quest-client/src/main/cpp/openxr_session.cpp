@@ -4,6 +4,7 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 #include <android/log.h>
@@ -24,6 +25,7 @@
 #include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <sys/time.h>
 
 #define LOG_TAG "AndroidVR-OpenXR"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -361,6 +363,21 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         xrDestroyInstance(instance); finish(); return;
     }
 
+    PFN_xrGetOpenGLESGraphicsRequirementsKHR getGlesRequirements = nullptr;
+    result = xrGetInstanceProcAddr(instance, "xrGetOpenGLESGraphicsRequirementsKHR",
+        reinterpret_cast<PFN_xrVoidFunction*>(&getGlesRequirements));
+    if (XR_FAILED(result) || !getGlesRequirements) {
+        reportStatus(env, activity, statusCallback, "OpenXR GLES requirements entry point unavailable.");
+        xrDestroyInstance(instance); finish(); return;
+    }
+    XrGraphicsRequirementsOpenGLESKHR glesRequirements{
+        XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};
+    result = getGlesRequirements(instance, systemId, &glesRequirements);
+    if (XR_FAILED(result)) {
+        reportStatus(env, activity, statusCallback, "Could not query OpenXR GLES requirements.");
+        xrDestroyInstance(instance); finish(); return;
+    }
+
     EglState egl;
     if (!createEgl(egl)) {
         reportStatus(env, activity, statusCallback, "Could not create the OpenGL ES context.");
@@ -484,6 +501,10 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     const GLfloat triangle[] = {-1.f,-1.f, 3.f,-1.f, -1.f,3.f};
+    GLuint vertexBuffer = 0;
+    glGenBuffers(1, &vertexBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(triangle), triangle, GL_STATIC_DRAW);
     GLint positionLoc = glGetAttribLocation(program, "aPosition");
     GLint videoLoc = glGetUniformLocation(program, "uVideo");
     GLint matrixLoc = glGetUniformLocation(program, "uTexMatrix");
@@ -564,15 +585,44 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
 
         XrCompositionLayerBaseHeader* layers[] = {
             reinterpret_cast<XrCompositionLayerBaseHeader*>(&projectionLayer)};
+        GLfloat transform[16] = {
+            1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
+        };
+        bool hasVideo = false;
+        jfloatArray matrixArray = nullptr;
+        if (XR_SUCCEEDED(result) && frameState.shouldRender && updateTextureCallback) {
+            matrixArray = static_cast<jfloatArray>(
+                env->CallObjectMethod(activity, updateTextureCallback));
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                matrixArray = nullptr;
+            }
+            if (matrixArray) {
+                if (env->GetArrayLength(matrixArray) >= 16) {
+                    env->GetFloatArrayRegion(matrixArray, 0, 16, transform);
+                    hasVideo = true;
+                }
+                env->DeleteLocalRef(matrixArray);
+            }
+        }
+        bool allViewsRendered = true;
         if (XR_SUCCEEDED(result) && frameState.shouldRender && locatedCount == viewCount) {
             for (uint32_t eye = 0; eye < viewCount; ++eye) {
                 auto& sc = swapchains[eye];
                 XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
                 uint32_t imageIndex = 0;
-                if (XR_FAILED(xrAcquireSwapchainImage(sc.handle, &acquireInfo, &imageIndex))) continue;
+                if (XR_FAILED(xrAcquireSwapchainImage(sc.handle, &acquireInfo, &imageIndex))) {
+                    allViewsRendered = false;
+                    continue;
+                }
                 XrSwapchainImageWaitInfo imageWait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
                 imageWait.timeout = XR_INFINITE_DURATION;
-                xrWaitSwapchainImage(sc.handle, &imageWait);
+                if (XR_FAILED(xrWaitSwapchainImage(sc.handle, &imageWait))) {
+                    XrSwapchainImageReleaseInfo failedRelease{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+                    xrReleaseSwapchainImage(sc.handle, &failedRelease);
+                    allViewsRendered = false;
+                    continue;
+                }
 
                 glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -581,23 +631,6 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                 glClearColor(0.015f + eye * 0.01f, 0.04f, 0.08f + eye * 0.02f, 1.f);
                 glClear(GL_COLOR_BUFFER_BIT);
 
-                jfloatArray matrixArray = nullptr;
-                if (updateTextureCallback) {
-                    matrixArray = static_cast<jfloatArray>(
-                        env->CallObjectMethod(activity, updateTextureCallback));
-                    if (env->ExceptionCheck()) {
-                        env->ExceptionClear();
-                        matrixArray = nullptr;
-                    }
-                }
-                GLfloat transform[16] = {
-                    1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
-                };
-                bool hasVideo = matrixArray != nullptr;
-                if (hasVideo) {
-                    env->GetFloatArrayRegion(matrixArray, 0, 16, transform);
-                    env->DeleteLocalRef(matrixArray);
-                }
                 if (program) {
                     glUseProgram(program);
                     glActiveTexture(GL_TEXTURE0);
@@ -609,8 +642,9 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                     glUniform1f(timeLoc, static_cast<float>(
                         frameState.predictedDisplayTime / 1.0e9));
                     glEnableVertexAttribArray(static_cast<GLuint>(positionLoc));
+                    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
                     glVertexAttribPointer(static_cast<GLuint>(positionLoc), 2, GL_FLOAT,
-                        GL_FALSE, 0, triangle);
+                        GL_FALSE, 0, nullptr);
                     glDrawArrays(GL_TRIANGLES, 0, 3);
                     glDisableVertexAttribArray(static_cast<GLuint>(positionLoc));
                 }
@@ -632,7 +666,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         XrFrameEndInfo endInfo{XR_TYPE_FRAME_END_INFO};
         endInfo.displayTime = frameState.predictedDisplayTime;
         endInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-        endInfo.layerCount = (frameState.shouldRender && XR_SUCCEEDED(result)) ? 1u : 0u;
+        endInfo.layerCount = (frameState.shouldRender && XR_SUCCEEDED(result) &&
+            allViewsRendered) ? 1u : 0u;
         endInfo.layers = endInfo.layerCount ? layers : nullptr;
         xrEndFrame(session, &endInfo);
 
@@ -652,6 +687,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
     if (rightTracker && destroyHandTracker) destroyHandTracker(rightTracker);
     if (videoTexture) glDeleteTextures(1, &videoTexture);
+    if (vertexBuffer) glDeleteBuffers(1, &vertexBuffer);
     if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
     if (program) glDeleteProgram(program);
     if (viewSpace) xrDestroySpace(viewSpace);
