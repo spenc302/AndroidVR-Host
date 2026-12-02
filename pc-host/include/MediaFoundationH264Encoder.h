@@ -1,9 +1,10 @@
 #pragma once
 
 #include "FrameQueue.h"
-#include "OpenVrD3D11Capture.h"
+#include "StereoFrame.h"
 
 #include <cstdint>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,7 +56,7 @@ private:
     std::uint32_t bitrate_ = 0;
     std::uint64_t frameId_ = 0;
     bool sentCodecConfig_ = false;
-    bool forceKeyFrame_ = true;
+    std::atomic<bool> forceKeyFrame_{true};
     bool comInitialized_ = false;
     bool mfStarted_ = false;
 };
