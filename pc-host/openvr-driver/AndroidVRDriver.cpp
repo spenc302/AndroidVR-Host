@@ -26,10 +26,12 @@
 namespace androidvr {
 namespace {
 
-constexpr std::uint32_t kEyeWidth = 1832;
-constexpr std::uint32_t kEyeHeight = 1920;
-constexpr std::uint32_t kFps = 72;
-constexpr std::uint32_t kBitrate = 24000000;
+struct DriverConfig {
+    std::uint32_t eyeWidth = 1832;
+    std::uint32_t eyeHeight = 1920;
+    std::uint32_t fps = 72;
+    std::uint32_t bitrate = 24000000;
+};
 
 class TrackingState {
 public:
@@ -75,13 +77,13 @@ class HmdDisplay final : public vr::IVRDisplayComponent {
 public:
     void GetWindowBounds(std::int32_t* x, std::int32_t* y,
                          std::uint32_t* width, std::uint32_t* height) override {
-        *x = 0; *y = 0; *width = kEyeWidth * 2; *height = kEyeHeight;
+        *x = 0; *y = 0; *width = config_.eyeWidth * 2; *height = config_.eyeHeight;
     }
     bool IsDisplayOnDesktop() override { return false; }
     bool IsDisplayRealDisplay() override { return false; }
     void GetRecommendedRenderTargetSize(std::uint32_t* width,
                                         std::uint32_t* height) override {
-        *width = kEyeWidth; *height = kEyeHeight;
+        *width = config_.eyeWidth; *height = config_.eyeHeight;
     }
     void GetEyeOutputViewport(vr::EVREye eye, std::uint32_t* x,
                               std::uint32_t* y, std::uint32_t* width,
@@ -103,11 +105,13 @@ public:
                                   std::uint32_t, float, float) override {
         return false;
     }
+private:
+    const DriverConfig& config_;
 };
 
 class HmdDevice final : public vr::ITrackedDeviceServerDriver {
 public:
-    explicit HmdDevice(TrackingState& state) : state_(state) {}
+    explicit HmdDevice(TrackingState& state, const DriverConfig& config) : state_(state), display_(config), config_(config) {}
 
     vr::EVRInitError Activate(std::uint32_t id) override {
         objectId_ = id;
@@ -117,7 +121,7 @@ public:
         properties->SetStringProperty(container, vr::Prop_ModelNumber_String, "AndroidVR Virtual HMD");
         properties->SetStringProperty(container, vr::Prop_RegisteredDeviceType_String, "androidvr/hmd");
         properties->SetFloatProperty(container, vr::Prop_UserIpdMeters_Float, 0.064f);
-        properties->SetFloatProperty(container, vr::Prop_DisplayFrequency_Float, static_cast<float>(kFps));
+        properties->SetFloatProperty(container, vr::Prop_DisplayFrequency_Float, static_cast<float>(config_.fps));
         properties->SetFloatProperty(container, vr::Prop_SecondsFromVsyncToPhotons_Float, 0.015f);
         active_ = true;
         return vr::VRInitError_None;
@@ -233,7 +237,7 @@ private:
 class VirtualDisplayDevice final : public vr::ITrackedDeviceServerDriver,
                                    public vr::IVRVirtualDisplay {
 public:
-    explicit VirtualDisplayDevice(AvrmClient& client) : client_(client) {
+    explicit VirtualDisplayDevice(AvrmClient& client, DriverConfig config) : client_(client), config_(config) {
         worker_ = std::thread(&VirtualDisplayDevice::workerLoop, this);
     }
     ~VirtualDisplayDevice() override { shutdown(); }
@@ -418,7 +422,7 @@ private:
 
             if (!encoderReady) {
                 std::string error;
-                encoderReady = encoder_.initialize(width, height, kFps, kBitrate, &error);
+                encoderReady = encoder_.initialize(width, height, config_.fps, config_.bitrate, &error);
             }
             if (encoderReady) {
                 std::vector<OwnedEncodedFrame> packets;
@@ -469,6 +473,20 @@ public:
                 configuredAddress, sizeof(configuredAddress));
         }
         phoneAddress_ = configuredAddress[0] ? configuredAddress : "192.168.1.2";
+        if (vr::VRSettings()) {
+            const auto width = vr::VRSettings()->GetInt32("driver_androidvr", "renderWidth");
+            const auto height = vr::VRSettings()->GetInt32("driver_androidvr", "renderHeight");
+            const auto fps = vr::VRSettings()->GetInt32("driver_androidvr", "refreshRate");
+            const auto bitrate = vr::VRSettings()->GetInt32("driver_androidvr", "bitrateBps");
+            if (width >= 640 && width <= 4096 && (width % 2) == 0)
+                config_.eyeWidth = static_cast<std::uint32_t>(width);
+            if (height >= 720 && height <= 4096 && (height % 2) == 0)
+                config_.eyeHeight = static_cast<std::uint32_t>(height);
+            if (fps >= 30 && fps <= 144)
+                config_.fps = static_cast<std::uint32_t>(fps);
+            if (bitrate >= 1000000 && bitrate <= 100000000)
+                config_.bitrate = static_cast<std::uint32_t>(bitrate);
+        }
         const char* environmentAddress = std::getenv("ANDROIDVR_PHONE_IP");
         if (environmentAddress && *environmentAddress) phoneAddress_ = environmentAddress;
 
@@ -481,10 +499,10 @@ public:
         if (!vr::VRServerDriverHost() || !vr::VRProperties() || !vr::VRDriverInput())
             return vr::VRInitError_Driver_Failed;
 
-        hmd_ = std::make_unique<HmdDevice>(tracking_);
+        hmd_ = std::make_unique<HmdDevice>(tracking_, config_);
         left_ = std::make_unique<ControllerDevice>(tracking_, true);
         right_ = std::make_unique<ControllerDevice>(tracking_, false);
-        display_ = std::make_unique<VirtualDisplayDevice>(client_);
+        display_ = std::make_unique<VirtualDisplayDevice>(client_, config_);
 
         if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
                 "ANDROIDVR-HMD", vr::TrackedDeviceClass_HMD, hmd_.get()) ||
