@@ -137,6 +137,7 @@ class RuntimeSessionService : Service() {
                 require(age in 0L..1_000L) { "Quest tracking sample is too old to recenter" }
                 val head = JSONObject(stored).optJSONObject("head")
                     ?: error("Tracking sample has no head pose")
+                require(head.optBoolean("valid", false)) { "Head pose is not currently valid" }
                 val origin = readArray(head.optJSONArray("position"), 3)
                 val q = readArray(head.optJSONArray("orientation"), 4)
                 val yaw = atan2(
@@ -223,25 +224,46 @@ class RuntimeSessionService : Service() {
         val transform = recenterTransform ?: return sample
         val origin = transform.origin
         val inverse = transform.inverseYaw
-        sample.optJSONObject("head")?.let { transformPose(it, origin, inverse) }
+        sample.optJSONObject("head")?.let {
+            transformPose(it, origin, inverse, "valid", "valid")
+        }
         val controllers = sample.optJSONObject("controllers")
         for (hand in arrayOf("left", "right")) {
-            controllers?.optJSONObject(hand)?.let { transformPose(it, origin, inverse) }
+            controllers?.optJSONObject(hand)?.let {
+                transformPose(it, origin, inverse, "pose_valid", "pose_valid")
+            }
         }
         val hands = sample.optJSONObject("hands")
         for (hand in arrayOf("left", "right")) {
             val joints = hands?.optJSONObject(hand)?.optJSONArray("joints") ?: continue
             for (index in 0 until joints.length()) {
-                joints.optJSONObject(index)?.let { transformPose(it, origin, inverse) }
+                joints.optJSONObject(index)?.let {
+                    transformPose(it, origin, inverse, "position_valid", "orientation_valid")
+                }
+            }
+        }
+        val views = sample.optJSONObject("view_configuration")?.optJSONArray("views")
+        if (views != null) {
+            for (index in 0 until views.length()) {
+                val viewPose = views.optJSONObject(index)?.optJSONObject("pose") ?: continue
+                val view = views.optJSONObject(index) ?: continue
+                transformPose(viewPose, origin, inverse, "pose_valid", "pose_valid")
             }
         }
         sample.optJSONObject("coordinate_space")?.put("name", "local_recentered")
         return sample
     }
 
-    private fun transformPose(pose: JSONObject, origin: DoubleArray, inverse: DoubleArray) {
+    private fun transformPose(
+        pose: JSONObject,
+        origin: DoubleArray,
+        inverse: DoubleArray,
+        positionValidityFlag: String? = null,
+        orientationValidityFlag: String? = null
+    ) {
         pose.optJSONArray("position")?.let { values ->
-            if (values.length() == 3) {
+            if (values.length() == 3 &&
+                (positionValidityFlag == null || pose.optBoolean(positionValidityFlag, false))) {
                 val relative = doubleArrayOf(
                     values.optDouble(0) - origin[0],
                     values.optDouble(1) - origin[1],
@@ -252,7 +274,8 @@ class RuntimeSessionService : Service() {
             }
         }
         pose.optJSONArray("orientation")?.let { values ->
-            if (values.length() == 4) {
+            if (values.length() == 4 &&
+                (orientationValidityFlag == null || pose.optBoolean(orientationValidityFlag, false))) {
                 val q = readArray(values, 4)
                 val rotated = multiplyQuaternion(inverse, q)
                 pose.put("orientation", JSONArray().put(rotated[0]).put(rotated[1])
