@@ -40,5 +40,17 @@ int main() {
     })json";
     assert(!androidvr::parseTrackingSample(badQuaternion, sample));
     assert(!androidvr::parseTrackingSample(std::string(32769, 'x'), sample));
+
+    const std::string unavailablePose = R"json({
+      "type":"tracking_sample","time_ns":2,
+      "head":{"valid":false,"position":[0,0,0],"orientation":[0,0,0,0]},
+      "controllers":{
+        "left":{"pose_valid":false,"position":[0,0,0],"orientation":[0,0,0,0],"trigger":0,"squeeze":0,"stick":[0,0],"primary":false,"secondary":false,"menu":false,"stick_click":false},
+        "right":{"pose_valid":false,"position":[0,0,0],"orientation":[0,0,0,0],"trigger":0,"squeeze":0,"stick":[0,0],"primary":false,"secondary":false,"menu":false,"stick_click":false}
+      }
+    })json";
+    assert(androidvr::parseTrackingSample(unavailablePose, sample));
+    assert(!sample.head.valid);
+    assert(sample.head.orientation[3] == 1.0f);
     return 0;
 }
