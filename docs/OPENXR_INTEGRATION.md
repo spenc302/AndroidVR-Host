@@ -15,7 +15,7 @@ The Quest companion contains a source-level immersive OpenXR renderer. This is t
 
 The native renderer creates an OpenGL ES external texture and supplies its texture name to the Kotlin Activity. The Activity creates a SurfaceTexture/Surface and configures the H.264 decoder to render into that Surface. On each new decoded frame, SurfaceTexture supplies its transform matrix. The native renderer samples the left or right half of the packed side-by-side video into the corresponding OpenXR eye swapchain.
 
-When no video frame is available, the renderer draws a moving diagnostic pattern. This proves only the source-level render path; it has not yet been compiled or displayed on a headset.
+When no video frame is available, the renderer draws a moving diagnostic pattern. AVRM eye-layout 2 selects packed stereo halves; eye-layout 1 sends mono screen content to both eyes with aspect-ratio letterboxing. This proves only the source-level render path; it has not yet been compiled or displayed on a headset.
 
 ## Tracking and controllers
 
@@ -33,9 +33,9 @@ The Quest's OpenXR runtime drives the physical headset display and obtains heads
 ## Current limitations
 
 - No application currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
-- The phone-side native Android OpenXR runtime library and Android runtime discovery/broker registration are not implemented. The current app-private Binder service only stores lifecycle state and the latest tracking sample.
-- The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
-- Monado is a useful Android OpenXR reference, but its documented built-in phone IMU path is primarily 3DoF; AndroidVR still needs to feed Quest-derived tracking into the phone-side runtime. See [Monado's Android overview](https://monado.freedesktop.org/).
+- The phone-side native Android OpenXR runtime library and Android runtime discovery/broker registration are not implemented. The current app-private Binder service stores validated tracking samples and dispatches haptic requests, but is not a client-facing runtime.
+- The renderer uses a GLES pbuffer context and an aspect-aware GLES shader; runtime-specific compositor requirements and frame pacing need hardware verification.
+- Monado is the leading integration candidate rather than reimplementing the OpenXR API from scratch. It has an Android APK/runtime target and an Android Binder/AIDL service, but its built-in phone IMU driver is primarily 3DoF. AndroidVR would still need a Quest-fed device driver and a compositor output path that reaches the phone's MediaCodec encoder. See [Monado's Android overview](https://monado.freedesktop.org/) and [its Android IPC design](https://monado.pages.freedesktop.org/monado/ipc-design.html).
 - Hand/controller availability depends on Quest runtime support, permissions and user settings.
 
 ## Build
