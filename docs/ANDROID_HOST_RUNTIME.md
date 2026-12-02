@@ -49,9 +49,9 @@ These components are source-level foundations and have not been end-to-end verif
 
 - Own session lifecycle, headset identity, view configuration, refresh rate and predicted display time.
 - Maintain timestamped Quest head/controller/hand samples and validity.
-- Expose a local-only IPC contract to compatibility adapters running in another process.
+- Expose the implemented authenticated loopback JSON-line endpoint on 127.0.0.1:47780 to compatibility adapters running in another process. The current endpoint serves session status and the latest Quest tracking sample.
 - Route haptics, recenter and session commands to Quest.
-- Define coordinate transforms, clock conversion, disconnect handling and stale-sample policy.
+- Still required: coordinate transforms, clock conversion, application-facing pose prediction, disconnect handling, stale-sample policy, view configuration, action-state mapping and haptics.
 
 ### 3. API adapters
 

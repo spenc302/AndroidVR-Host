@@ -19,7 +19,7 @@ Scaffold and design all adapters together. OpenXR is the first complete vertical
 
 ## Host boundary
 
-The Android app owns transport, Quest session coordination, native media encoding and phone-side XR session state. API bridges loaded by Wine communicate with the host through a local-only IPC contract. The precise IPC mechanism and graphics-resource sharing path are design tasks; do not assume the retired TCP 47780 PC ingress is reusable.
+The Android app owns transport, Quest session coordination, native media encoding and phone-side XR session state. API bridges loaded by Wine communicate with the host through a local-only IPC contract. The first IPC slice is an authenticated newline-delimited JSON service bound only to 127.0.0.1:47780. It currently supports adapter handshake, status and latest-tracking queries. Graphics-resource sharing and frame submission are still design and implementation tasks.
 
 ## Compatibility environment
 
