@@ -6,8 +6,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Wires the phone's H.264 encoder output directly into the media TCP server.
- * The returned Surface is for a future stereo renderer; this class does not
- * generate or render eye images itself.
+ * The returned Surface can feed a stereo renderer or Android MediaProjection.
+ * packedStereo controls whether packets contain SBS eye images or mono screen content.
  */
 class PhoneMediaPipeline(
     private val mediaServer: MediaTcpServer,
