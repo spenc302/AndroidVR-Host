@@ -343,8 +343,17 @@ class MainActivity : Activity() {
                                     "Start the stereo test stream to send H.264 to Quest."
                                 refresh()
                             }
+                            var pingNonce = 1L
+                            var lastPingAt = 0L
                             while (usbTunnelRunning && !Thread.currentThread().isInterrupted) {
-                                Thread.sleep(500)
+                                val now = System.currentTimeMillis()
+                                if (now - lastPingAt >= 5_000L) {
+                                    tunnel.sendControl(
+                                        JSONObject().put("type", "ping").put("nonce", pingNonce++).toString()
+                                    )
+                                    lastPingAt = now
+                                }
+                                Thread.sleep(250)
                             }
                             tunnel.close()
                             if (usbTunnelClient === tunnel) usbTunnelClient = null
