@@ -67,11 +67,25 @@ class QuestClientActivity : Activity() {
             setOnClickListener { connectToHost() }
         })
         page.addView(Button(this).apply {
+            text = "Probe Quest OpenXR Runtime"
+            setOnClickListener {
+                setStatus("Checking OpenXR loader and runtime…")
+                executor.execute {
+                    val result = try {
+                        OpenXrProbe.probe(this@QuestClientActivity)
+                    } catch (e: Exception) {
+                        "OpenXR probe failed: ${e.message ?: "unknown error"}"
+                    }
+                    setStatus(result)
+                }
+            }
+        })
+        page.addView(Button(this).apply {
             text = "Disconnect"
             setOnClickListener { disconnect() }
         })
         page.addView(label(
-            "Protocol: TCP · Port: 47777\nHandshake: protocol v1.0\nStreaming: not implemented yet",
+            "Protocol: TCP · Port: 47777\nHandshake: protocol v1.0\nOpenXR loader probe: v0.3 · Stereo rendering/tracking: pending",
             14f
         ).apply {
             setTextColor(0xFFB8C4D3.toInt())
