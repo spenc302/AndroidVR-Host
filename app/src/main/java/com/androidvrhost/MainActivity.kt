@@ -13,6 +13,7 @@ import com.androidvrhost.core.SessionState
 import com.androidvrhost.transport.TransportKind
 import com.androidvrhost.transport.UsbDiagnostics
 import com.androidvrhost.transport.WifiHostServer
+import com.androidvrhost.transport.TrackingTcpServer
 import com.androidvrhost.media.MediaTcpServer
 import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
@@ -26,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
     private var wifiServer: WifiHostServer? = null
+    private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     private var testPatternRenderer: StereoTestPatternRenderer? = null
@@ -86,6 +88,8 @@ class MainActivity : Activity() {
                 stopStereoTestStream()
                 wifiServer?.stop()
                 wifiServer = null
+                trackingServer?.stop()
+                trackingServer = null
                 mediaServer?.stop()
                 mediaServer = null
                 session = session.copy(state = SessionState.State.IDLE)
@@ -189,6 +193,10 @@ class MainActivity : Activity() {
                     runOnUiThread { lastMessage = message; refresh() }
                 }.also { it.start() }
             }
+            trackingServer?.stop()
+            trackingServer = TrackingTcpServer { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }.also { it.start() }
             wifiServer = WifiHostServer { message ->
                 runOnUiThread {
                     lastMessage = message
@@ -203,12 +211,14 @@ class MainActivity : Activity() {
                     refresh()
                 }
             }.also { it.start() }
-            lastMessage = "Starting Wi-Fi listener on TCP ports 47777 and 47778…"
+            lastMessage = "Starting Wi-Fi listeners on TCP ports 47777 (control), 47778 (video), and 47779 (tracking)…"
             refresh()
         } else {
             stopStereoTestStream()
             wifiServer?.stop()
             wifiServer = null
+            trackingServer?.stop()
+            trackingServer = null
             mediaServer?.stop()
             mediaServer = null
             session = session.copy(transport = TransportKind.USB, state = SessionState.State.DISCONNECTED)
@@ -232,14 +242,14 @@ class MainActivity : Activity() {
     }
 
     private fun statusText() =
-        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\n" +
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\n" +
             "Transport: Not selected\nSession: IDLE"
 
     private fun refresh() {
         if (!::status.isInitialized || !::details.isInitialized) return
         val connected = session.state == SessionState.State.CONNECTED
         status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
-        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\n" +
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\n" +
             "Transport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$lastMessage"
     }
 
@@ -247,6 +257,8 @@ class MainActivity : Activity() {
         stopStereoTestStream()
         wifiServer?.stop()
         wifiServer = null
+        trackingServer?.stop()
+        trackingServer = null
         mediaServer?.stop()
         mediaServer = null
         super.onDestroy()
