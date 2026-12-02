@@ -33,8 +33,10 @@
 ## v0.4 — Stereo video foundation
 - [x] Define binary channel envelope and stereo frame metadata
 - [x] Define frame IDs, eye labels and presentation timestamps
-- [ ] Phone-side stereo test scene and hardware H.264 encoder
-- [ ] Quest-side decoder and immersive OpenXR presentation
+- [x] Add phone-side surface-input H.264 encoder adapter
+- [x] Add Quest-side H.264 decoder adapter with caller-supplied output Surface
+- [ ] Phone-side stereo test scene/compositor and media transport
+- [ ] OpenXR-backed Quest output Surface and immersive stereo presentation
 - [ ] Measure frame pairing, dropped frames and end-to-end latency
 
 ## v0.5 — Tracking and hand input
