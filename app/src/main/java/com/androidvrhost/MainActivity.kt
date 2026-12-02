@@ -340,6 +340,7 @@ class MainActivity : Activity() {
                                     state = SessionState.State.CONNECTED
                                 )
                                 mediaPipeline?.requestKeyFrame()
+                                pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
                                 lastMessage = "ADB authenticated and USB tunnel connected. " +
                                     "Start the stereo test stream to send H.264 to Quest."
                                 refresh()
@@ -396,7 +397,10 @@ class MainActivity : Activity() {
         if (mediaServer == null) {
             mediaServer = MediaTcpServer { message ->
                 runOnUiThread {
-                    if (message.startsWith("Media receiver connected")) mediaPipeline?.requestKeyFrame()
+                    if (message.startsWith("Media receiver connected")) {
+                        mediaPipeline?.requestKeyFrame()
+                        pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                    }
                     lastMessage = message
                     refresh()
                 }
