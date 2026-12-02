@@ -49,9 +49,9 @@ These components are source-level foundations and have not been end-to-end verif
 
 - Own session lifecycle, headset identity, view configuration, refresh rate and predicted display time.
 - Maintain timestamped Quest head/controller/hand samples and validity.
-- Implemented first slice: app-private Binder/AIDL service for application lifecycle state and the latest Quest tracking sample. It is bound by the host app and does not expose a loopback TCP port or pairing token.
-- Still required: full adapter-facing session methods, service lifetime policy for background sessions, haptics, recenter and session commands to Quest.
-- Still required: coordinate transforms, clock conversion, application-facing pose prediction, disconnect handling, stale-sample policy, view configuration, action-state mapping and haptics.
+- Implemented first slice: app-private Binder/AIDL service for application lifecycle state and validated Quest tracking samples. It also dispatches validated haptic requests through a Binder callback to the active Quest transport. It does not expose a loopback TCP port or pairing token.
+- Still required: full adapter-facing session methods, durable background-session policy, recenter and session commands to Quest.
+- Still required: coordinate transforms, clock conversion, application-facing pose prediction, disconnect handling, stale-sample policy, view configuration and action-state mapping.
 
 ### 3. API adapters
 
@@ -73,6 +73,7 @@ These adapters execute on the phone in the relevant application environment. The
 
 - Confirm how the target Winlator/Wine build loads Windows-ABI runtime libraries and exposes Vulkan/graphics resources.
 - Extend Binder/AIDL for same-app native adapters. If a separately packaged compatibility environment is later required, design a narrowly permissioned bridge for that boundary rather than exposing an unauthenticated local socket.
+- Use the Khronos `org.khronos.openxr.intent.category.IMMERSIVE_HMD` category to identify installed apps that explicitly advertise immersive OpenXR launch support; this is discovery only, not an app compatibility shim.
 - Evaluate whether an existing Android OpenXR runtime/service can be adapted or whether a purpose-built bridge is necessary.
 - Select a narrow first application/API feature set before claiming broad compatibility.
 
