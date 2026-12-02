@@ -13,6 +13,10 @@
 #include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/select.h>
+#include <sys/time.h>
+#include <cerrno>
 #endif
 
 namespace androidvr {
@@ -65,6 +69,78 @@ void closeSocket(AvrmSocket socket) {
     if (socket >= 0) ::close(socket);
 #endif
 }
+
+bool connectWithTimeout(AvrmSocket socket, const sockaddr* address,
+#ifdef _WIN32
+                        int addressLength
+#else
+                        socklen_t addressLength
+#endif
+                        ) {
+#ifdef _WIN32
+    u_long nonBlocking = 1;
+    if (ioctlsocket(socket, FIONBIO, &nonBlocking) != 0) return false;
+    int result = ::connect(socket, address, addressLength);
+    if (result == SOCKET_ERROR) {
+        const int error = WSAGetLastError();
+        if (error != WSAEWOULDBLOCK && error != WSAEINPROGRESS) return false;
+        fd_set writeSet;
+        FD_ZERO(&writeSet);
+        FD_SET(socket, &writeSet);
+        timeval timeout{3, 0};
+        result = select(0, nullptr, &writeSet, nullptr, &timeout);
+        if (result <= 0) return false;
+        int socketError = 0;
+        int errorLength = sizeof(socketError);
+        if (getsockopt(socket, SOL_SOCKET, SO_ERROR,
+                       reinterpret_cast<char*>(&socketError), &errorLength) != 0 ||
+            socketError != 0) return false;
+    }
+    nonBlocking = 0;
+    return ioctlsocket(socket, FIONBIO, &nonBlocking) == 0;
+#else
+    const int oldFlags = fcntl(socket, F_GETFL, 0);
+    if (oldFlags < 0 || fcntl(socket, F_SETFL, oldFlags | O_NONBLOCK) < 0) return false;
+    int result = ::connect(socket, address, addressLength);
+    if (result < 0 && errno != EINPROGRESS) {
+        fcntl(socket, F_SETFL, oldFlags);
+        return false;
+    }
+    if (result < 0) {
+        fd_set writeSet;
+        FD_ZERO(&writeSet);
+        FD_SET(socket, &writeSet);
+        timeval timeout{3, 0};
+        result = select(socket + 1, nullptr, &writeSet, nullptr, &timeout);
+        if (result <= 0) {
+            fcntl(socket, F_SETFL, oldFlags);
+            return false;
+        }
+        int socketError = 0;
+        socklen_t errorLength = sizeof(socketError);
+        if (getsockopt(socket, SOL_SOCKET, SO_ERROR, &socketError, &errorLength) != 0 ||
+            socketError != 0) {
+            fcntl(socket, F_SETFL, oldFlags);
+            return false;
+        }
+    }
+    return fcntl(socket, F_SETFL, oldFlags) == 0;
+#endif
+}
+
+void setHandshakeTimeout(AvrmSocket socket, bool enabled) {
+#ifdef _WIN32
+    const DWORD timeout = enabled ? 3000 : 0;
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+#else
+    const timeval timeout = enabled ? timeval{3, 0} : timeval{0, 0};
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+#endif
+}
 } // namespace
 
 AvrmClient::~AvrmClient() { close(); }
@@ -101,13 +177,13 @@ bool AvrmClient::connectToPhone(const std::string& phoneAddress,
 #else
         if (candidate < 0) continue;
 #endif
-        if (::connect(candidate, address->ai_addr,
+        if (connectWithTimeout(candidate, address->ai_addr,
 #ifdef _WIN32
-                      static_cast<int>(address->ai_addrlen)
+                               static_cast<int>(address->ai_addrlen)
 #else
-                      address->ai_addrlen
+                               address->ai_addrlen
 #endif
-                      ) == 0) {
+                               )) {
             connectedSocket = candidate;
             break;
         }
@@ -120,6 +196,7 @@ bool AvrmClient::connectToPhone(const std::string& phoneAddress,
     if (connectedSocket < 0) { close(); return false; }
 #endif
     socket_ = connectedSocket;
+    setHandshakeTimeout(connectedSocket, true);
 
     const std::string hello =
         std::string("{\"type\":\"pc_runtime_hello\",\"protocol_major\":1,\"backend\":\"") +
@@ -135,6 +212,7 @@ bool AvrmClient::connectToPhone(const std::string& phoneAddress,
         close();
         return false;
     }
+    setHandshakeTimeout(connectedSocket, false);
     sequence_ = 0;
     running_ = true;
     readerThread_ = std::thread(&AvrmClient::readTrackingLoop, this);
