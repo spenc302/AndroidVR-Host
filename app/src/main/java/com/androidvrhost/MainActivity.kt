@@ -569,7 +569,7 @@ class MainActivity : Activity() {
         val wifiSent = !usbSent && (wifiServer?.sendControlMessage(JSONObject(command)) == true)
         if (!usbSent && !wifiSent) {
             runOnUiThread {
-                lastMessage = "Haptic request queued, but no Quest control route is connected."
+                lastMessage = "Haptic request could not be delivered because no Quest control route is connected."
                 refresh()
             }
         }
