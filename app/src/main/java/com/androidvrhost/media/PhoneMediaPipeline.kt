@@ -1,0 +1,66 @@
+package com.androidvrhost.media
+
+import android.media.MediaCodec
+import android.view.Surface
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Wires the phone's H.264 encoder output directly into the media TCP server.
+ * The returned Surface is for a future stereo renderer; this class does not
+ * generate or render eye images itself.
+ */
+class PhoneMediaPipeline(
+    private val mediaServer: MediaTcpServer,
+    private val width: Int,
+    private val height: Int,
+    private val bitRate: Int = 20_000_000,
+    private val frameRate: Int = 72
+) {
+    @Volatile private var running = false
+    private var encoder: H264SurfaceEncoder? = null
+    private var drainThread: Thread? = null
+    private val frameIds = AtomicLong(0)
+
+    fun start(): Surface {
+        check(!running) { "Media pipeline is already running" }
+        val created = H264SurfaceEncoder(
+            width = width,
+            height = height,
+            bitRate = bitRate,
+            frameRate = frameRate,
+            onAccessUnit = { unit ->
+                if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                    mediaServer.sendCodecConfig(unit.bytes, width, height)
+                } else {
+                    mediaServer.sendFrame(unit, width, height, frameIds.getAndIncrement())
+                }
+            },
+            onOutputFormat = { format ->
+                val codecData = H264SurfaceEncoder.extractCodecSpecificData(format)
+                if (codecData.isNotEmpty()) mediaServer.sendCodecConfig(codecData, width, height)
+            }
+        )
+        created.start()
+        val surface = checkNotNull(created.inputSurface)
+        encoder = created
+        running = true
+        drainThread = Thread({
+            while (running) {
+                try {
+                    created.drainAvailable(10_000L)
+                } catch (_: Exception) {
+                    running = false
+                }
+            }
+        }, "AndroidVR-H264-Drain").apply { isDaemon = true; start() }
+        return surface
+    }
+
+    fun stop() {
+        running = false
+        drainThread?.interrupt()
+        drainThread = null
+        encoder?.stop()
+        encoder = null
+    }
+}
