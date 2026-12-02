@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace androidvr {
 namespace {
@@ -70,7 +71,7 @@ bool MediaFoundationH264Encoder::initialize(std::uint32_t width,
     bitrate_ = bitrate;
     frameId_ = 0;
     sentCodecConfig_ = false;
-    forceKeyFrame_ = true;
+    forceKeyFrame_.store(true);
     return true;
 }
 
@@ -220,7 +221,7 @@ bool MediaFoundationH264Encoder::encode(
         return false;
     }
 
-    if (forceKeyFrame_) {
+    if (forceKeyFrame_.exchange(false)) {
         Microsoft::WRL::ComPtr<ICodecAPI> codecApi;
         if (SUCCEEDED(transform_.As(&codecApi))) {
             VARIANT value;
@@ -230,7 +231,6 @@ bool MediaFoundationH264Encoder::encode(
             codecApi->SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &value);
             VariantClear(&value);
         }
-        forceKeyFrame_ = false;
     }
 
     hr = transform_->ProcessInput(0, sample.Get(), 0);
@@ -277,7 +277,7 @@ bool MediaFoundationH264Encoder::drainOutput(
             setError(error, "Media Foundation H.264 output failed");
             return false;
         }
-        if (data.pSample) sample = data.pSample;
+        if (data.pSample && data.pSample != sample.Get()) sample.Attach(data.pSample);
         if (data.pEvents) data.pEvents->Release();
         if (!sample) continue;
 
@@ -331,13 +331,12 @@ bool MediaFoundationH264Encoder::drainOutput(
         }
         contiguous->Unlock();
 
-        if (data.pSample && data.pSample != sample.Get()) data.pSample->Release();
         if (data.pEvents) data.pEvents->Release();
     }
     return true;
 }
 
-void MediaFoundationH264Encoder::requestKeyFrame() { forceKeyFrame_ = true; }
+void MediaFoundationH264Encoder::requestKeyFrame() { forceKeyFrame_.store(true); }
 
 void MediaFoundationH264Encoder::shutdown() {
     if (transform_) {
