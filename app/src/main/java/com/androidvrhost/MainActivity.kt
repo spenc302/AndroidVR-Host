@@ -47,7 +47,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(text("AndroidVR Host", 28f, true))
-        page.addView(text("Phone-powered VR host · v0.2.0", 14f).apply {
+        page.addView(text("Phone-powered VR host · v0.3.0", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "OpenXR: remote bridge planned\nOpenVR: adapter planned\nOculus: adapter planned\n" +
-            "Wine / Box64: not integrated\nStereo video / tracking: not implemented",
+            "Wine / Box64: not integrated\nH.264 codec + media transport: source added; renderer/tracking pending",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         if (!::status.isInitialized || !::details.isInitialized) return
         val connected = session.state == SessionState.State.CONNECTED
         status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
-        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\n" +
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\n" +
             "Transport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$lastMessage"
     }
 
