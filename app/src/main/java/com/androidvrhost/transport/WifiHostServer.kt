@@ -95,12 +95,17 @@ class WifiHostServer(
                 when (message.optString("type")) {
                     "pong" -> {
                         val echoedHostSendNs = message.optLong("host_send_ns", -1L)
-                        val questTimeNs = message.optLong("quest_time_ns", -1L)
+                        val questReceiveNs = message.optLong("quest_receive_ns", -1L)
+                        val questSendNs = message.optLong("quest_send_ns", -1L)
                         val hostReceiveNs = SystemClock.elapsedRealtimeNanos()
-                        if (echoedHostSendNs == hostSendNs && questTimeNs >= 0L && hostReceiveNs >= hostSendNs) {
-                            val roundTripNs = hostReceiveNs - hostSendNs
-                            val hostMidpointNs = hostSendNs + roundTripNs / 2L
-                            onClockSync(questTimeNs - hostMidpointNs, roundTripNs)
+                        if (echoedHostSendNs == hostSendNs && questReceiveNs >= 0L &&
+                            questSendNs >= questReceiveNs && hostReceiveNs >= hostSendNs) {
+                            val roundTripNs = (hostReceiveNs - hostSendNs) - (questSendNs - questReceiveNs)
+                            if (roundTripNs in 0L..500_000_000L) {
+                                val offsetNs = ((questReceiveNs - hostSendNs) +
+                                    (questSendNs - hostReceiveNs)) / 2L
+                                onClockSync(offsetNs, roundTripNs)
+                            }
                         }
                         onStatus("Connected to " + clientName + " · heartbeat and clock sync OK")
                     }
