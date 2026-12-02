@@ -2,6 +2,8 @@ package com.androidvrhost
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.media.projection.MediaProjectionManager
+import android.view.Surface
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ComponentName
@@ -44,6 +46,8 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
+import com.androidvrhost.runtime.IScreenCaptureControl
+import com.androidvrhost.runtime.ScreenCaptureService
 import com.androidvrhost.runtime.IRuntimeSession
 import com.androidvrhost.runtime.RuntimeSessionService
 import com.androidvrhost.apps.InstalledAndroidApp
@@ -62,6 +66,33 @@ class MainActivity : Activity() {
     private lateinit var appSearch: EditText
     private lateinit var appLibraryContainer: LinearLayout
     private var installedApps: List<InstalledAndroidApp> = emptyList()
+    private val screenCaptureConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            screenCaptureControl = IScreenCaptureControl.Stub.asInterface(service)
+            val surface = pendingCaptureSurface
+            if (surface == null) {
+                lastMessage = "Screen capture encoder surface was lost."
+                stopScreenCapture()
+                refresh()
+                return
+            }
+            runCatching {
+                checkNotNull(screenCaptureControl).attachSurface(
+                    surface, TEST_WIDTH, TEST_HEIGHT, resources.displayMetrics.densityDpi
+                )
+                lastMessage = "Phone screen mirroring is active. Mono 2D content is shown to both Quest eyes."
+            }.onFailure {
+                lastMessage = "Unable to attach screen capture: ${it.message}"
+                stopScreenCapture()
+            }
+            refresh()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            screenCaptureControl = null
+            lastMessage = "Screen capture service disconnected."
+            refresh()
+        }
+    }
     private val runtimeServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             runtimeSession = IRuntimeSession.Stub.asInterface(service)
@@ -79,6 +110,10 @@ class MainActivity : Activity() {
     private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
+    private var screenCaptureControl: IScreenCaptureControl? = null
+    private var screenCaptureBound = false
+    private var pendingCaptureSurface: Surface? = null
+    @Volatile private var cachedUsbPackedStereo = true
     @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
     @Volatile private var lastUsbTrackingUiUpdateMs = 0L
     private var testPatternRenderer: StereoTestPatternRenderer? = null
@@ -165,6 +200,10 @@ class MainActivity : Activity() {
         page.addView(Button(this).apply {
             text = "Connect Quest over USB (ADB)"
             setOnClickListener { startUsbAdbConnection() }
+        })
+        page.addView(Button(this).apply {
+            text = "Mirror phone screen to Quest"
+            setOnClickListener { requestScreenCapture() }
         })
         page.addView(Button(this).apply {
             text = "Start stereo test stream"
@@ -357,7 +396,7 @@ class MainActivity : Activity() {
                                         if (disconnected) {
                                             usbTunnelClient = null
                                             cachedUsbCodecConfig?.let { config ->
-                                                mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
+                                                mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT, cachedUsbPackedStereo)
                                             }
                                             if (session.transport == TransportKind.USB) {
                                                 session = session.copy(
@@ -387,7 +426,7 @@ class MainActivity : Activity() {
                                     .toString()
                             )
                             cachedUsbCodecConfig?.let { config ->
-                                tunnel.sendVideo(config, TEST_WIDTH, TEST_HEIGHT, 0L)
+                                tunnel.sendVideo(config, TEST_WIDTH, TEST_HEIGHT, 0L, cachedUsbPackedStereo)
                             }
                             usbTunnelClient = tunnel
                             runOnUiThread {
@@ -447,7 +486,7 @@ class MainActivity : Activity() {
     }
 
     private fun startStereoTestStream() {
-        if (testPatternRenderer != null) {
+        if (mediaPipeline != null) {
             lastMessage = "Stereo test stream is already running."
             refresh()
             return
@@ -474,11 +513,12 @@ class MainActivity : Activity() {
                 onError = { message ->
                     runOnUiThread { lastMessage = "H.264 pipeline error: $message"; refresh() }
                 },
-                onEncodedAccessUnit = { unit, width, height, frameId ->
+                onEncodedAccessUnit = { unit, width, height, frameId, packedStereo ->
                     if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                         cachedUsbCodecConfig = unit
+                        cachedUsbPackedStereo = packedStereo
                     }
-                    usbTunnelClient?.sendVideo(unit, width, height, frameId)
+                    usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
                 },
                 sendToWifi = { usbTunnelClient == null }
             )
@@ -591,7 +631,95 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun requestScreenCapture() {
+        if (mediaPipeline != null) {
+            lastMessage = "Stop the current video source before starting phone screen mirroring."
+            refresh()
+            return
+        }
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+    }
+
+    @Deprecated("Uses the platform MediaProjection consent result flow.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            lastMessage = "Phone screen capture was not authorized."
+            refresh()
+            return
+        }
+        startScreenCapture(resultCode, data)
+    }
+
+    private fun startScreenCapture(resultCode: Int, resultData: Intent) {
+        if (mediaServer == null) {
+            mediaServer = MediaTcpServer { message ->
+                runOnUiThread {
+                    if (message.startsWith("Media receiver connected")) mediaPipeline?.requestKeyFrame()
+                    lastMessage = message
+                    refresh()
+                }
+            }.also { it.start() }
+        } else if (mediaServer?.isRunning == false) mediaServer?.start()
+
+        try {
+            val pipeline = PhoneMediaPipeline(
+                mediaServer = checkNotNull(mediaServer),
+                width = TEST_WIDTH,
+                height = TEST_HEIGHT,
+                bitRate = 8_000_000,
+                frameRate = 60,
+                packedStereo = false,
+                onError = { message ->
+                    runOnUiThread { lastMessage = "Screen mirror encoder error: $message"; refresh() }
+                },
+                onEncodedAccessUnit = { unit, width, height, frameId, packedStereo ->
+                    if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        cachedUsbCodecConfig = unit
+                        cachedUsbPackedStereo = packedStereo
+                    }
+                    usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
+                },
+                sendToWifi = { usbTunnelClient == null }
+            )
+            val surface = pipeline.start()
+            mediaPipeline = pipeline
+            pendingCaptureSurface = surface
+
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java)
+                .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, resultData)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            screenCaptureBound = bindService(
+                Intent(this, ScreenCaptureService::class.java),
+                screenCaptureConnection,
+                Context.BIND_AUTO_CREATE
+            )
+            check(screenCaptureBound) { "Unable to bind screen capture service" }
+            lastMessage = "Starting Android screen mirror. Confirm the system screen-sharing prompt."
+        } catch (error: Exception) {
+            stopScreenCapture()
+            lastMessage = "Unable to start phone screen mirroring: \${error.message ?: error.javaClass.simpleName}"
+        }
+        refresh()
+    }
+
+    private fun stopScreenCapture() {
+        runCatching { screenCaptureControl?.stopCapture() }
+        screenCaptureControl = null
+        if (screenCaptureBound) {
+            runCatching { unbindService(screenCaptureConnection) }
+            screenCaptureBound = false
+        }
+        runCatching { stopService(Intent(this, ScreenCaptureService::class.java)) }
+        pendingCaptureSurface = null
+    }
+
     private fun stopStereoTestStream() {
+        stopScreenCapture()
         testPatternRenderer?.stop()
         testPatternRenderer = null
         mediaPipeline?.stop()
@@ -749,5 +877,6 @@ class MainActivity : Activity() {
     companion object {
         private const val TEST_WIDTH = 1280
         private const val TEST_HEIGHT = 720
+        private const val REQUEST_SCREEN_CAPTURE = 5101
     }
 }
