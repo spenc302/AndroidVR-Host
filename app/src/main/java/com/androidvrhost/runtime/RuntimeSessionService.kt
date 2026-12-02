@@ -57,7 +57,7 @@ class RuntimeSessionService : Service() {
         }
 
         override fun updateTrackingSample(sampleJson: String) {
-            val parsed = JSONObject(sampleJson)
+            val parsed = TrackingSampleValidator.parse(sampleJson)
             synchronized(lock) {
                 latestTrackingJson = parsed.toString()
                 latestTrackingAtMs = SystemClock.elapsedRealtime()
