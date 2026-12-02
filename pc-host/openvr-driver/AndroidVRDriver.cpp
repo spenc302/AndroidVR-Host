@@ -505,8 +505,10 @@ public:
                 display_->requestKeyFrame();
         });
 
-        if (!vr::VRServerDriverHost() || !vr::VRProperties() || !vr::VRDriverInput())
+        if (!vr::VRServerDriverHost() || !vr::VRProperties() || !vr::VRDriverInput()) {
+            VR_CLEANUP_SERVER_DRIVER_CONTEXT();
             return vr::VRInitError_Driver_Failed;
+        }
 
         hmd_ = std::make_unique<HmdDevice>(tracking_, config_);
         left_ = std::make_unique<ControllerDevice>(tracking_, true);
