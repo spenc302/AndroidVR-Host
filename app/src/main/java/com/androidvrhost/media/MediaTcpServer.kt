@@ -29,6 +29,8 @@ class MediaTcpServer(
 
     private data class CodecConfig(val bytes: ByteArray, val width: Int, val height: Int)
 
+    val isRunning: Boolean get() = running
+
     fun start() {
         if (running) return
         running = true
