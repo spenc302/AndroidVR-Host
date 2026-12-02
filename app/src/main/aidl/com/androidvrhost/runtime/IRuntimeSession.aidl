@@ -10,6 +10,8 @@ interface IRuntimeSession {
     String getTrackingFrameJson(long maxAgeMs);
     String getViewConfigurationJson(long maxAgeMs);
     String getActionStateJson(long maxAgeMs);
+    void recenterTracking();
+    void clearTrackingRecenter();
     void updateTrackingSample(String sampleJson);
     void updateClockSync(long questMinusHostOffsetNs, long roundTripNs);
     void setApplicationState(String state);
