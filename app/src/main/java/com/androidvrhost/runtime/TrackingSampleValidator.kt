@@ -9,7 +9,14 @@ object TrackingSampleValidator {
         require(json.length in 2..32 * 1024) { "Tracking sample size is outside the allowed range" }
         val sample = JSONObject(json)
         require(sample.optString("type") == "tracking_sample") { "Unexpected tracking sample type" }
-        require(sample.optLong("time_ns", -1L) >= 0L) { "Tracking timestamp is missing or invalid" }
+        val sampleTimeNs = sample.optLong("time_ns", -1L)
+        require(sampleTimeNs >= 0L) { "Tracking timestamp is missing or invalid" }
+        require(sample.optLong("predicted_display_time_ns", -1L) == sampleTimeNs) {
+            "Predicted display time must match the sample's Quest clock timestamp"
+        }
+        require(sample.optLong("predicted_display_period_ns", -1L) in 1L..100_000_000L) {
+            "Predicted display period is missing or outside the supported range"
+        }
         require(sample.optString("time_source") == "quest_monotonic") { "Unsupported tracking time source" }
         val coordinateSpace = sample.optJSONObject("coordinate_space")
             ?: error("Tracking sample has no coordinate-space metadata")
@@ -50,6 +57,10 @@ object TrackingSampleValidator {
                     left < 0.0 && right > 0.0 && up > 0.0 && down < 0.0) {
                     "Invalid eye FOV angles"
                 }
+                validateBoolean(view, "pose_valid")
+                val pose = view.optJSONObject("pose") ?: error("Eye view has no pose")
+                validateVector(pose, "position", 3)
+                validateQuaternion(pose, "orientation", "pose_valid")
                 val resolution = view.optJSONObject("resolution") ?: error("Eye view has no resolution")
                 val width = resolution.optInt("width", -1)
                 val height = resolution.optInt("height", -1)
