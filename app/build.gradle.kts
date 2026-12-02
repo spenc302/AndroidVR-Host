@@ -19,7 +19,3 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-dependencies {
-    implementation("com.flyfishxu:kadb:2.1.5")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-}
