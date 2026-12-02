@@ -33,10 +33,10 @@ Checkboxes distinguish source implementation from physical verification. Checked
 ## v0.4 — Phone application execution and session service
 - [x] Native installed-Android-app discovery, search and launch drawer
 - [x] Detect apps advertising the Khronos immersive-HMD category
-- [x] App-private Binder/AIDL lifecycle and tracking service
+- [x] Started/bound connected-device foreground Binder/AIDL lifecycle and tracking service
 - [x] Freshness-checked tracking-frame access and monotonic timestamp rejection
 - [x] Per-eye view-configuration access including eye poses
-- [x] Quest predicted display timestamp and display-period metadata
+- [x] Quest predicted display timestamp and display-period metadata, sent at frame cadence
 - [x] Normalized controller action-state mapping for both hands
 - [x] Yaw-only recenter and origin translation for head, controllers and hand joints
 - [x] Haptic dispatch back to Quest
