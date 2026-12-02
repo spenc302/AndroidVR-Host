@@ -16,6 +16,7 @@ import okio.Path.Companion.toPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import android.os.Bundle
+import android.media.MediaCodec
 import android.graphics.Typeface
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -32,6 +33,7 @@ import com.androidvrhost.media.MediaTcpServer
 import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
+import com.androidvrhost.media.EncodedAccessUnit
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -45,6 +47,7 @@ class MainActivity : Activity() {
     private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
+    @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
     private var testPatternRenderer: StereoTestPatternRenderer? = null
     @Volatile private var usbTunnelClient: UsbTunnelClient? = null
     @Volatile private var adbSession: AutoCloseable? = null
@@ -262,6 +265,9 @@ class MainActivity : Activity() {
                                 }
                             )
                             tunnel.connect()
+                            cachedUsbCodecConfig?.let { config ->
+                                tunnel.sendVideo(config, TEST_WIDTH, TEST_HEIGHT, 0L)
+                            }
                             usbTunnelClient = tunnel
                             runOnUiThread {
                                 lastMessage = "ADB authenticated and USB tunnel connected. " +
@@ -320,6 +326,9 @@ class MainActivity : Activity() {
                     runOnUiThread { lastMessage = "H.264 pipeline error: $message"; refresh() }
                 },
                 onEncodedAccessUnit = { unit, width, height, frameId ->
+                    if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        cachedUsbCodecConfig = unit
+                    }
                     usbTunnelClient?.sendVideo(unit, width, height, frameId)
                 }
             )
