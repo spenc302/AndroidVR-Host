@@ -4,11 +4,9 @@ import android.media.MediaCodec
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.ServerSocket
 import java.net.Socket
@@ -38,10 +36,9 @@ class PcFrameIngressServer(
                         accepted.tcpNoDelay = true
                         accepted.keepAlive = true
                         try {
-                            val reader = BufferedReader(
-                                InputStreamReader(accepted.getInputStream(), Charsets.UTF_8)
-                            )
-                            val helloLine = reader.readLine() ?: error("PC bridge closed before hello")
+                            val input = DataInputStream(BufferedInputStream(accepted.getInputStream()))
+                            val helloLine = readUtf8Line(input, MAX_HELLO_CHARS)
+                                ?: error("PC bridge closed before hello")
                             require(helloLine.length <= MAX_HELLO_CHARS) { "PC bridge hello too large" }
                             val hello = JSONObject(helloLine)
                             require(hello.optString("type") == "pc_runtime_hello") { "Unexpected PC bridge hello" }
@@ -61,7 +58,6 @@ class PcFrameIngressServer(
                             writer.write("\n")
                             writer.flush()
                             onStatus("PC runtime bridge connected: $backend")
-                            val input = DataInputStream(BufferedInputStream(accepted.getInputStream()))
                             while (running && !accepted.isClosed) {
                                 val packet = readAvrmPacket(input)
                                 onFrame(packet.unit, packet.width, packet.height, packet.frameId)
@@ -82,6 +78,17 @@ class PcFrameIngressServer(
                 server = null
             }
         }, "AndroidVR-PC-Frame-Ingress").apply { isDaemon = true; start() }
+    }
+
+    private fun readUtf8Line(input: DataInputStream, maximumChars: Int): String? {
+        val bytes = java.io.ByteArrayOutputStream()
+        while (bytes.size() <= maximumChars) {
+            val value = input.read()
+            if (value < 0) return if (bytes.size() == 0) null else bytes.toString("UTF-8")
+            if (value == 10) return bytes.toString("UTF-8").trimEnd('\r')
+            bytes.write(value)
+        }
+        throw IllegalArgumentException("PC bridge hello too large")
     }
 
     private data class ParsedFrame(
