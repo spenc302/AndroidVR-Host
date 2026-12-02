@@ -160,8 +160,8 @@ class MainActivity : Activity() {
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
                 "Start stereo test stream here and Connect video receiver on Quest.\n\n" +
-                "USB: keep the phone as USB host, connect the Quest as the downstream device, " +
-                "enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
+                "USB: open AndroidVR Client on Quest first, keep the phone as USB host, connect the Quest " +
+                "as the downstream device, enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
                 "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
@@ -254,6 +254,10 @@ class MainActivity : Activity() {
                                     }
                                 },
                                 onStatus = { message ->
+                                    if (message.startsWith("USB tunnel receiver stopped") ||
+                                        message.startsWith("USB tunnel send failed")) {
+                                        usbTunnelRunning = false
+                                    }
                                     runOnUiThread { lastMessage = message; refresh() }
                                 }
                             )
