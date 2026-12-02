@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             }
             runCatching {
                 checkNotNull(screenCaptureControl).attachSurface(
-                    surface, TEST_WIDTH, TEST_HEIGHT, resources.displayMetrics.densityDpi
+                    surface, captureWidth, captureHeight, resources.displayMetrics.densityDpi
                 )
                 lastMessage = "Phone screen mirroring is active. Mono 2D content is shown to both Quest eyes."
             }.onFailure {
@@ -114,6 +114,8 @@ class MainActivity : Activity() {
     private var screenCaptureBound = false
     private var pendingCaptureSurface: Surface? = null
     @Volatile private var cachedUsbPackedStereo = true
+    @Volatile private var cachedUsbWidth = 1280
+    @Volatile private var cachedUsbHeight = 720
     @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
     @Volatile private var lastUsbTrackingUiUpdateMs = 0L
     private var testPatternRenderer: StereoTestPatternRenderer? = null
@@ -396,7 +398,7 @@ class MainActivity : Activity() {
                                         if (disconnected) {
                                             usbTunnelClient = null
                                             cachedUsbCodecConfig?.let { config ->
-                                                mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT, cachedUsbPackedStereo)
+                                                mediaServer?.sendCodecConfig(config.bytes, cachedUsbWidth, cachedUsbHeight, cachedUsbPackedStereo)
                                             }
                                             if (session.transport == TransportKind.USB) {
                                                 session = session.copy(
@@ -426,7 +428,7 @@ class MainActivity : Activity() {
                                     .toString()
                             )
                             cachedUsbCodecConfig?.let { config ->
-                                tunnel.sendVideo(config, TEST_WIDTH, TEST_HEIGHT, 0L, cachedUsbPackedStereo)
+                                tunnel.sendVideo(config, cachedUsbWidth, cachedUsbHeight, 0L, cachedUsbPackedStereo)
                             }
                             usbTunnelClient = tunnel
                             runOnUiThread {
@@ -517,6 +519,8 @@ class MainActivity : Activity() {
                     if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                         cachedUsbCodecConfig = unit
                         cachedUsbPackedStereo = packedStereo
+                        cachedUsbWidth = width
+                        cachedUsbHeight = height
                     }
                     usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
                 },
@@ -665,11 +669,16 @@ class MainActivity : Activity() {
         } else if (mediaServer?.isRunning == false) mediaServer?.start()
 
         try {
+            val metrics = resources.displayMetrics
+            val scale = minOf(TEST_WIDTH.toFloat() / metrics.widthPixels,
+                TEST_HEIGHT.toFloat() / metrics.heightPixels)
+            val captureWidth = ((metrics.widthPixels * scale).toInt().coerceAtLeast(2) / 2) * 2
+            val captureHeight = ((metrics.heightPixels * scale).toInt().coerceAtLeast(2) / 2) * 2
             val pipeline = PhoneMediaPipeline(
                 mediaServer = checkNotNull(mediaServer),
-                width = TEST_WIDTH,
-                height = TEST_HEIGHT,
-                bitRate = 8_000_000,
+                width = captureWidth,
+                height = captureHeight,
+                bitRate = 4_000_000,
                 frameRate = 60,
                 packedStereo = false,
                 onError = { message ->
@@ -679,6 +688,8 @@ class MainActivity : Activity() {
                     if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                         cachedUsbCodecConfig = unit
                         cachedUsbPackedStereo = packedStereo
+                        cachedUsbWidth = width
+                        cachedUsbHeight = height
                     }
                     usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
                 },
@@ -716,6 +727,10 @@ class MainActivity : Activity() {
         }
         runCatching { stopService(Intent(this, ScreenCaptureService::class.java)) }
         pendingCaptureSurface = null
+        if (testPatternRenderer == null) {
+            mediaPipeline?.stop()
+            mediaPipeline = null
+        }
     }
 
     private fun stopStereoTestStream() {
