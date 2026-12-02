@@ -222,15 +222,17 @@ bool MediaFoundationH264Encoder::encode(
         return false;
     }
 
-    if (forceKeyFrame_.exchange(false)) {
+    if (forceKeyFrame_.load()) {
         Microsoft::WRL::ComPtr<ICodecAPI> codecApi;
         if (SUCCEEDED(transform_.As(&codecApi))) {
             VARIANT value;
             VariantInit(&value);
             value.vt = VT_UI4;
             value.ulVal = 1;
-            codecApi->SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &value);
+            const HRESULT keyFrameResult =
+                codecApi->SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &value);
             VariantClear(&value);
+            if (SUCCEEDED(keyFrameResult)) forceKeyFrame_.store(false);
         }
     }
 
