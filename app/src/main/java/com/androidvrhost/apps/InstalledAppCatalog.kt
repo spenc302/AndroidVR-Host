@@ -25,7 +25,7 @@ class InstalledAppCatalog(private val context: Context) {
             if (packageName == context.packageName) return@mapNotNull null
             val label = resolveInfo.loadLabel(packageManager)?.toString()?.trim()
                 ?.takeIf { it.isNotEmpty() } ?: packageName
-            InstalledAndroidApp(packageName, label)
+            InstalledAndroidApp(packageName, label, resolveInfo.loadIcon(packageManager))
         }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
     }
 }
