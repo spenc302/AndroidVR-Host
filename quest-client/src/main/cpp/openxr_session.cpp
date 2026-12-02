@@ -440,6 +440,10 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         if (XR_FAILED(result)) break;
         uint32_t imageCount = 0;
         xrEnumerateSwapchainImages(sc.handle, 0, &imageCount, nullptr);
+        if (imageCount == 0) {
+            result = XR_ERROR_RUNTIME_FAILURE;
+            break;
+        }
         sc.images.resize(imageCount);
         for (auto& image : sc.images) image = {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR};
         result = xrEnumerateSwapchainImages(sc.handle, imageCount, &imageCount,
@@ -627,6 +631,12 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                 glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                     GL_TEXTURE_2D, swapchains[eye].images[imageIndex].image, 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                    XrSwapchainImageReleaseInfo failedRelease{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+                    xrReleaseSwapchainImage(sc.handle, &failedRelease);
+                    allViewsRendered = false;
+                    continue;
+                }
                 glViewport(0, 0, sc.width, sc.height);
                 glClearColor(0.015f + eye * 0.01f, 0.04f, 0.08f + eye * 0.02f, 1.f);
                 glClear(GL_COLOR_BUFFER_BIT);
@@ -707,6 +717,7 @@ Java_com_androidvrhost_questclient_OpenXrProbe_startSession(
     if (!activity || !hostAddress) return env->NewStringUTF("OpenXR: missing Activity or host address.");
     std::lock_guard<std::mutex> lock(gThreadMutex);
     if (gRunning) return env->NewStringUTF("OpenXR session is already running.");
+    if (gSessionThread.joinable()) gSessionThread.join();
     const char* rawHost = env->GetStringUTFChars(hostAddress, nullptr);
     std::string host = rawHost ? rawHost : "";
     if (rawHost) env->ReleaseStringUTFChars(hostAddress, rawHost);
