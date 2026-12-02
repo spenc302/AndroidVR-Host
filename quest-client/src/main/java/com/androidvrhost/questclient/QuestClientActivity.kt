@@ -8,6 +8,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.ViewGroup
 import android.view.Surface
+import org.json.JSONArray
+import org.json.JSONObject
 import android.view.SurfaceTexture
 import android.view.SurfaceView
 import android.graphics.Typeface
@@ -53,7 +55,8 @@ class QuestClientActivity : Activity() {
         render()
         usbTunnelServer = UsbTunnelServer(
             onVideoPacket = { packet -> handleUsbVideoPacket(packet) },
-            onTracking = { message -> setStatus("USB tunnel received: $message") },
+            onTracking = { message -> setStatus("USB tunnel received tracking sample (" + message.length + " bytes)") },
+            onControl = { message -> handleUsbControlMessage(message) },
             onStatus = { message ->
                 val wasConnected = usbTunnelConnected
                 usbTunnelConnected = message.startsWith("ADB USB tunnel connected")
@@ -394,6 +397,44 @@ class QuestClientActivity : Activity() {
         }
     }
 
+    private fun handleUsbControlMessage(message: String) {
+        try {
+            val control = JSONObject(message)
+            when (control.optString("type")) {
+                "hello" -> {
+                    if (control.optInt("protocol_major", -1) == 1) {
+                        val capabilities = JSONArray()
+                            .put("openxr")
+                            .put("h264")
+                            .put("packed_sbs")
+                            .put("head_pose")
+                            .put("touch_controllers")
+                            .put("hand_tracking")
+                        usbTunnelServer?.sendControl(
+                            JSONObject()
+                                .put("type", "hello_ack")
+                                .put("protocol_major", 1)
+                                .put("capabilities", capabilities)
+                                .toString()
+                        )
+                        setStatus("USB control channel ready.")
+                    } else {
+                        usbTunnelServer?.sendControl(
+                            JSONObject().put("type", "error").put("message", "Protocol version mismatch").toString()
+                        )
+                    }
+                }
+                "ping" -> usbTunnelServer?.sendControl(
+                    JSONObject().put("type", "pong").put("nonce", control.optLong("nonce")).toString()
+                )
+                "session_start" -> setStatus("USB control request received; start OpenXR from the Quest client.")
+                else -> setStatus("USB control message received: " + control.optString("type"))
+            }
+        } catch (error: Exception) {
+            setStatus("Invalid USB control message: " + (error.message ?: "parse error"))
+        }
+    }
+
     @Synchronized
     private fun handleUsbVideoPacket(packet: ByteArray) {
         try {
@@ -417,11 +458,23 @@ class QuestClientActivity : Activity() {
     }
 
     fun onNativeStatus(message: String) {
+        if (message.startsWith("OpenXR session created")) {
+            usbTunnelServer?.sendControl(
+                JSONObject()
+                    .put("type", "session_ready")
+                    .put("runtime", "openxr")
+                    .put("tracking", true)
+                    .toString()
+            )
+        }
         setStatus(message)
     }
 
     /** Called after the native OpenXR thread has released its EGL context. */
     fun onOpenXrSessionStopped() {
+        usbTunnelServer?.sendControl(
+            JSONObject().put("type", "session_stopped").put("runtime", "openxr").toString()
+        )
         openXrSessionActive = false
         mediaRunning = false
         mediaClient?.close()
