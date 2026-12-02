@@ -106,7 +106,7 @@ class UsbTunnelClient(
         onStatus("ADB USB tunnel connected to Quest")
     }
 
-    fun sendVideo(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
+    fun sendVideo(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long, packedStereo: Boolean = true): Boolean {
         if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES - AVRM_HEADER_BYTES ||
             width <= 0 || height <= 0 || width % 2 != 0) return false
         val packet = java.io.ByteArrayOutputStream(VIDEO_METADATA_BYTES + frame.bytes.size)
@@ -125,7 +125,7 @@ class UsbTunnelClient(
             data.writeLong(frame.presentationTimeUs * 1000L)
             data.writeInt(width)
             data.writeInt(height)
-            data.writeByte(EYE_PACKED_STEREO)
+            data.writeByte(if (packedStereo) EYE_PACKED_STEREO else EYE_MONO)
             data.writeByte(CODEC_H264)
             data.writeShort(0)
             data.write(frame.bytes)
@@ -199,6 +199,7 @@ class UsbTunnelClient(
         private const val CHANNEL_CONTROL = 4
         private const val FLAG_KEY_FRAME = 1
         private const val FLAG_CODEC_CONFIG = 2
+        private const val EYE_MONO = 1
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val AVRM_HEADER_BYTES = 20
