@@ -131,8 +131,8 @@ class UsbTunnelClient(
             data.write(frame.bytes)
         }
         if (!running) return false
-        val isCodecConfig = (frame.flags and 2) != 0
-        return enqueue(OutboundPacket(CHANNEL_VIDEO, packet.toByteArray(), isCodecConfig))
+        val isPriorityFrame = (frame.flags and (FLAG_CODEC_CONFIG or FLAG_KEY_FRAME)) != 0
+        return enqueue(OutboundPacket(CHANNEL_VIDEO, packet.toByteArray(), isPriorityFrame))
     }
 
     fun sendControl(json: String): Boolean {
