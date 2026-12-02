@@ -1,6 +1,7 @@
 package com.androidvrhost.transport
 
 import org.json.JSONObject
+import com.androidvrhost.runtime.TrackingSampleValidator
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.ServerSocket
@@ -44,11 +45,8 @@ class TrackingTcpServer(
                                     onStatus("Rejected oversized tracking sample.")
                                     break
                                 }
-                                val sample = JSONObject(line)
-                                onSample(line)
-                                require(sample.optString("type") == "tracking_sample") {
-                                    "Unexpected tracking message"
-                                }
+                                val sample = TrackingSampleValidator.parse(line)
+                                onSample(sample.toString())
                                 val head = sample.optJSONObject("head")
                                 val hands = sample.optJSONObject("hands")
                                 val headValid = head?.optBoolean("valid", false) == true
