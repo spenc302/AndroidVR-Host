@@ -1,6 +1,6 @@
 # PC runtime bridge
 
-The Android phone exposes a generic H.264 frame ingress so a Windows runtime adapter can feed the same Quest video pipeline regardless of which PC VR API the game uses.
+The Android phone exposes a generic H.264 frame ingress so a Windows runtime adapter can feed the same Quest video pipeline regardless of which PC VR API the game uses. Quest tracking is returned to the PC over the same socket.
 
 ## Phone ingress
 
@@ -14,14 +14,18 @@ The phone listens on TCP 47780 after the user taps Start PC runtime bridge. The 
 
 The phone responds with pc_runtime_ready. The socket then carries complete AVRM packets. The phone validates the envelope and stereo metadata, then forwards access units to the Quest through Wi-Fi media TCP 47778 and/or the ADB USB tunnel.
 
+## Reverse tracking
+
+Quest tracking arrives at the phone over Wi-Fi TCP 47779 or the ADB USB tunnel. When a PC bridge client is connected, the phone forwards each tracking sample back over the PC ingress socket using a 12-byte AVTR envelope (magic AVTR, version 1, channel 3, reserved 2 bytes, payload length 4 bytes, UTF-8 JSON). The Windows AvrmClient reader thread delivers these samples through its tracking callback so the runtime adapter can map them to PC runtime input actions.
+
 ## Windows transport client
 
 The pc-host folder contains:
-- AvrmClient: cross-platform TCP connection, handshake and AVRM H.264 packet sender.
+- AvrmClient: cross-platform TCP connection, handshake, AVRM H.264 packet sender and AVTR tracking receiver.
 - RuntimeCaptureAdapter: interface that a runtime-specific capture implementation must provide.
-- CMake project for the transport library.
+- CMake project and a small transport demo executable.
 
-The runtime adapter is responsible for obtaining the game's stereo compositor output, converting it to packed side-by-side stereo, encoding H.264 and calling AvrmClient::sendFrame for each access unit. Codec configuration must be sent before dependent frames; keyframe and codec-config flags must be set correctly.
+The runtime adapter is responsible for obtaining the game's stereo compositor output, converting it to packed side-by-side stereo, encoding H.264 and calling AvrmClient::sendFrame for each access unit. Codec-specific data must be sent before dependent frames; keyframe and codec-config flags must be set correctly.
 
 ## Runtime APIs
 
