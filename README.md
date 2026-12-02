@@ -34,8 +34,9 @@ The 2D video preview remains available as a diagnostic fallback. The built-in te
 
 ## What is not implemented
 
-- Actual OpenXR, OpenVR/SteamVR and Oculus PC SDK capture adapters. The common PC transport and phone ingress exist, but SDK-specific compositor capture and encoding modules do not.
-- Windows game/runtime capture, frame interception and per-runtime setup.
+- A complete SteamVR virtual HMD/controller driver and IVRVirtualDisplay final-frame path. Initial OpenVR mirror readback and Media Foundation encoder sources exist, but they are not a substitute for the virtual device driver.
+- Native OpenXR capture for runtimes other than SteamVR, and native Oculus PC runtime/device integration.
+- Complete Windows virtual-device registration, runtime capture, tracking/input integration and per-runtime setup.
 - Wi-Fi authentication/encryption and clock synchronization.
 - Richer USB control commands beyond hello/ack, ping/pong and session status.
 - Hardware verification, performance tuning, latency measurements and reconnect testing.
