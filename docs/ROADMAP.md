@@ -42,6 +42,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Render decoded left/right halves into matching OpenXR eye swapchains
 - [x] PC H.264 ingress on phone TCP 47780
 - [x] Windows-side AVRM transport client and runtime-capture adapter interface
+- [x] Quest tracking return channel to PC bridge over AVTR
 - [ ] Implement SDK-specific OpenXR/OpenVR/Oculus PC capture adapters
 - [ ] Compile and test the complete Wi-Fi and USB paths
 - [ ] Add frame pacing, keyframe recovery, clock sync and latency metrics
