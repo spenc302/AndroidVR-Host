@@ -13,6 +13,7 @@ data class VideoAccessUnit(
     val packedStereo: Boolean,
     val codec: Int,
     val keyFrame: Boolean,
+    val codecConfig: Boolean,
     val bytes: ByteArray
 )
 
@@ -57,7 +58,8 @@ class MediaTcpClient {
                 input.readFully(bytes)
                 onFrame(VideoAccessUnit(
                     frameId, ptsNs, width, height, true, codec,
-                    (flags and FLAG_KEY_FRAME) != 0, bytes
+                    (flags and FLAG_KEY_FRAME) != 0,
+                    (flags and FLAG_CODEC_CONFIG) != 0, bytes
                 ))
             }
         } finally {
@@ -76,6 +78,7 @@ class MediaTcpClient {
         private const val MAGIC = 0x4156524D
         private const val CHANNEL_VIDEO = 2
         private const val FLAG_KEY_FRAME = 1
+        private const val FLAG_CODEC_CONFIG = 2
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
         private const val VIDEO_METADATA_BYTES = 28
