@@ -39,6 +39,12 @@ object TrackingSampleValidator {
                     left < 0.0 && right > 0.0 && up > 0.0 && down < 0.0) {
                     "Invalid eye FOV angles"
                 }
+                val resolution = view.optJSONObject("resolution") ?: error("Eye view has no resolution")
+                val width = resolution.optInt("width", -1)
+                val height = resolution.optInt("height", -1)
+                require(width in 64..8192 && height in 64..8192 && width % 2 == 0 && height % 2 == 0) {
+                    "Invalid eye swapchain resolution"
+                }
             }
         }
         return sample
