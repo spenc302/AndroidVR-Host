@@ -24,7 +24,7 @@ The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have 
 ## Explicitly not implemented
 
 - Android OpenXR runtime registration/discovery and a native runtime library.
-- OpenXR system/view/FOV queries and predicted display timing.
+- Application-facing OpenXR system/view/FOV queries and predicted display timing.
 - Application-facing pose prediction, coordinate transforms, clock drift estimation and predicted display-time mapping.
 - Controller action-state mapping and recenter.
 - Eye-image resource handles, synchronization and frame submission.
@@ -48,7 +48,7 @@ OpenXR is the first end-to-end vertical slice. OpenVR and Oculus PC API targets 
 
 Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints and tracking validity.
 
-The service validates and stores the latest JSON sample and receipt time. A four-timestamp NTP-style offset estimate is collected over both Wi-Fi and USB, and the service can annotate samples with an estimated phone-clock timestamp. Coordinate conversion, clock drift estimation, prediction, stale-sample policy and typed action mapping are still required before these samples are a precision application-facing tracking source.
+The service validates and stores the latest JSON sample and receipt time, including the Quest's per-eye FOV angles when available. A four-timestamp NTP-style offset estimate is collected over both Wi-Fi and USB, and the service can annotate samples with an estimated phone-clock timestamp. Coordinate conversion, clock drift estimation, prediction, stale-sample policy and typed action mapping are still required before these samples are a precision application-facing tracking source.
 
 ## Eye-image submission
 
