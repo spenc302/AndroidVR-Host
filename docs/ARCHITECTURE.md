@@ -11,8 +11,8 @@ Run supported VR applications on the Android phone and use Quest 2 as the headse
 - Runs Android-native host services and launches installed Android applications through the built-in app library.
 - Native Android app launching does not require Winlator. A separate optional Wine/Winlator integration may be considered for selected Windows applications; it is not the default execution path.
 - Hosts an app-private Binder/AIDL XR session service. The current slice handles application lifecycle state and latest Quest tracking data; it is not yet a complete OpenXR runtime or compositor.
-- Plans OpenXR first, followed by OpenVR and Oculus PC API compatibility adapters; none of the phone-side API adapters is complete yet.
-- Receives Quest tracking and input. Application-facing poses/actions, real eye-image capture and encoding integration remain to be implemented.
+- Native Android OpenXR is the first runtime target. OpenVR and Oculus PC API compatibility are separate Windows-ABI targets and are not native Android APIs.
+- Receives Quest tracking and input, and forwards haptic commands. Application-facing poses/actions, real per-eye image capture and encoding integration remain to be implemented.
 
 ### Meta Quest — headset client
 
@@ -39,13 +39,15 @@ All adapters share session lifecycle, views, predicted timing, tracking, input, 
 
 ## Rendering and media
 
+Current usable source: a user-consented MediaProjection phone-screen mirror (mono 2D) or a synthetic packed-stereo diagnostic chart. True per-eye app rendering is still the target, not implemented.
+
 1. The application renders or submits separate left/right eye images through its supported VR API.
 2. The adapter transfers submitted images into the shared capture path, preferring GPU resource sharing and using a bounded synchronized copy fallback when needed.
 3. Android MediaCodec encodes stereo frames.
 4. Wi-Fi or USB transports frames to Quest.
 5. Quest decodes and presents the eyes through its native OpenXR compositor.
 
-The synthetic stereo chart remains a diagnostic source only. It is not a real application capture path.
+The synthetic stereo chart remains a diagnostic source only. User-consented MediaProjection provides a mono 2D phone-screen mirror, not a real application stereo capture path.
 
 ## Tracking and input loop
 
