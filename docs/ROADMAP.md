@@ -58,10 +58,10 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Validate coordinate transforms and clock offset on device
 
 ## Later — PC runtime compatibility
-- [ ] Windows PC capture/streaming companion
-- [ ] OpenXR PC runtime capture adapter
-- [ ] OpenVR/SteamVR compositor capture adapter
-- [ ] Oculus PC SDK compositor capture adapter
+- [ ] SteamVR virtual HMD and left/right controller driver\n- [ ] IVRVirtualDisplay final-composited-frame capture and transport\n- [ ] Quest pose/controller input injection into SteamVR\n- [ ] Windows PC capture/streaming companion
+- [ ] OpenXR API-layer capture for runtimes other than SteamVR (SteamVR OpenXR can use the virtual driver path)
+- [ ] Complete SteamVR virtual driver and compositor output pipeline (manifest groundwork exists; mirror readback helper is experimental)
+- [ ] Native Oculus PC runtime/device integration (mirror readback helper alone is insufficient)
 - [ ] Runtime selection and capability negotiation
 - [ ] Windows graphics capture, encoder and transport integration
 
