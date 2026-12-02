@@ -55,4 +55,10 @@ if(ANDROIDVR_ENABLE_OPENVR)
     target_compile_definitions(androidvr_openvr_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_openvr_capture
         PUBLIC androidvr_avrm androidvr_media_foundation "${ANDROIDVR_OPENVR_LIBRARY}" d3d11 dxgi)
+
+    add_executable(androidvr_openvr_host src/openvr_main.cpp)
+    target_compile_features(androidvr_openvr_host PRIVATE cxx_std_17)
+    target_compile_definitions(androidvr_openvr_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(androidvr_openvr_host PRIVATE
+        androidvr_avrm androidvr_media_foundation androidvr_openvr_capture)
 endif()
