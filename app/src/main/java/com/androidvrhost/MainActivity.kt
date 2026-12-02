@@ -354,6 +354,11 @@ class MainActivity : Activity() {
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
         }
+        if (trackingServer == null) {
+            trackingServer = TrackingTcpServer { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }.also { it.start() }
+        }
         pcFrameIngressServer = PcFrameIngressServer(
             onFrame = { unit, width, height, frameId ->
                 if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
