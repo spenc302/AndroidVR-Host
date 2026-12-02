@@ -32,7 +32,7 @@ The Quest's OpenXR runtime drives the physical headset display and obtains heads
 
 ## Current limitations
 
-- No application currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
+- No application currently supplies true per-eye frames. Built-in sources are the synthetic stereo chart and the user-consented mono MediaProjection phone-screen mirror.
 - The phone-side native Android OpenXR runtime library and Android runtime discovery/broker registration are not implemented. The current app-private Binder service stores validated tracking samples and dispatches haptic requests, but is not a client-facing runtime.
 - The renderer uses a GLES pbuffer context and an aspect-aware GLES shader; runtime-specific compositor requirements and frame pacing need hardware verification.
 - Monado is the leading integration candidate rather than reimplementing the OpenXR API from scratch. It has an Android APK/runtime target and an Android Binder/AIDL service, but its built-in phone IMU driver is primarily 3DoF. AndroidVR would still need a Quest-fed device driver and a compositor output path that reaches the phone's MediaCodec encoder. See [Monado's Android overview](https://monado.freedesktop.org/) and [its Android IPC design](https://monado.pages.freedesktop.org/monado/ipc-design.html).
