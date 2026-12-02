@@ -120,6 +120,8 @@ class MainActivity : Activity() {
                         state = if (message.startsWith("Connected to")) SessionState.State.CONNECTED
                         else if (message.contains("listening")) SessionState.State.DISCOVERING
                         else if (message.contains("stopped")) SessionState.State.IDLE
+                        else if (message.startsWith("Client disconnected") || message.startsWith("Wi-Fi host error"))
+                            SessionState.State.DISCONNECTED
                         else session.state
                     )
                     refresh()
