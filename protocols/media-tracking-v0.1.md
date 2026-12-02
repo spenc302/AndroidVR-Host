@@ -4,7 +4,7 @@ This document defines the phone-to-Quest media path and Quest-to-phone tracking 
 
 ## AVRM — media frame envelope
 
-AVRM frames carry encoded stereo video from the phone to Quest. The fixed header identifies the payload length, frame sequence, dimensions, timestamp and codec flags. The receiver must reject malformed lengths and stale frames, bound its queue and request a keyframe after decoder recovery.
+AVRM frames carry encoded stereo video from the phone to Quest. The fixed header identifies the payload length, frame sequence, dimensions, timestamp and codec flags. Eye-layout metadata is 1 for mono (the Quest samples the full image into both eyes) or 2 for packed side-by-side stereo (left and right halves are sampled separately). Codec 1 is H.264. The receiver must reject malformed lengths and stale frames, bound its queue and request a keyframe after decoder recovery.
 
 ## AVUT — USB tunnel envelope
 
