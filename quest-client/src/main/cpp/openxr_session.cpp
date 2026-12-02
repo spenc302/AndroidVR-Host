@@ -159,10 +159,20 @@ GLuint createVideoProgram() {
         uniform mat4 uTexMatrix;
         uniform float uEye;
         uniform float uPackedStereo;
+        uniform float uVideoAspect;
+        uniform float uViewportAspect;
         uniform float uUseVideo;
         uniform float uTime;
         void main() {
-            vec2 packedUv = vec2(mix(vUv.x, vUv.x * 0.5 + uEye * 0.5, uPackedStereo), vUv.y);
+            vec2 imageUv = vUv;
+            if (uVideoAspect > uViewportAspect) {
+                imageUv.y = (vUv.y - 0.5) * (uViewportAspect / uVideoAspect) + 0.5;
+            } else {
+                imageUv.x = (vUv.x - 0.5) * (uVideoAspect / uViewportAspect) + 0.5;
+            }
+            float insideImage = step(0.0, imageUv.x) * step(imageUv.x, 1.0) *
+                                step(0.0, imageUv.y) * step(imageUv.y, 1.0);
+            vec2 packedUv = vec2(mix(imageUv.x, imageUv.x * 0.5 + uEye * 0.5, uPackedStereo), imageUv.y);
             vec4 transformed = uTexMatrix * vec4(packedUv, 0.0, 1.0);
             vec3 base = vec3(0.025 + 0.02 * uEye, 0.08, 0.16 + 0.04 * uEye);
             float grid = step(0.985, fract(vUv.x * 16.0)) +
@@ -172,7 +182,8 @@ GLuint createVideoProgram() {
             vec3 diagnostic = mix(base, vec3(0.15, 0.65, 0.9), clamp(grid, 0.0, 1.0) * 0.4);
             diagnostic = mix(diagnostic, vec3(1.0), marker);
             vec4 video = texture2D(uVideo, transformed.xy);
-            gl_FragColor = vec4(mix(diagnostic, video.rgb, uUseVideo), 1.0);
+            float videoMix = uUseVideo * insideImage;
+            gl_FragColor = vec4(mix(diagnostic, video.rgb, videoMix), 1.0);
         })";
     GLuint vs = compileShader(GL_VERTEX_SHADER, vertex);
     GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragment);
@@ -478,6 +489,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         "(I)Landroid/view/Surface;");
     jmethodID updateTextureCallback = env->GetMethodID(activityClass, "updateOpenXrVideoTexture", "()[F");
     jmethodID packedStereoCallback = env->GetMethodID(activityClass, "isOpenXrPackedStereo", "()Z");
+    jmethodID videoAspectCallback = env->GetMethodID(activityClass, "getOpenXrVideoAspect", "()F");
     jmethodID stoppedCallback = env->GetMethodID(activityClass, "onOpenXrSessionStopped", "()V");
     jmethodID trackingCallback = env->GetMethodID(activityClass, "onNativeTrackingSample", "(Ljava/lang/String;)V");
 
@@ -713,10 +725,13 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     GLint matrixLoc = glGetUniformLocation(program, "uTexMatrix");
     GLint eyeLoc = glGetUniformLocation(program, "uEye");
     GLint packedStereoLoc = glGetUniformLocation(program, "uPackedStereo");
+    GLint videoAspectLoc = glGetUniformLocation(program, "uVideoAspect");
+    GLint viewportAspectLoc = glGetUniformLocation(program, "uViewportAspect");
     GLint useVideoLoc = glGetUniformLocation(program, "uUseVideo");
     GLint timeLoc = glGetUniformLocation(program, "uTime");
 
-    if (!program || !framebuffer || !videoTexture || !vertexBuffer || positionLoc < 0 || packedStereoLoc < 0) {
+    if (!program || !framebuffer || !videoTexture || !vertexBuffer || positionLoc < 0 || packedStereoLoc < 0 ||
+        videoAspectLoc < 0 || viewportAspectLoc < 0) {
         reportStatus(env, activity, statusCallback, "Could not initialize the OpenXR GLES video renderer.");
         destroyControllerActions(controllerActions);
         if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
@@ -832,6 +847,15 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         };
         bool hasVideo = false;
         bool packedStereo = true;
+        float videoAspect = 16.0f / 9.0f;
+        if (videoAspectCallback) {
+            const jfloat reportedAspect = env->CallFloatMethod(activity, videoAspectCallback);
+            if (!env->ExceptionCheck() && std::isfinite(reportedAspect) && reportedAspect > 0.05f && reportedAspect < 20.0f) {
+                videoAspect = reportedAspect;
+            } else if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+        }
         if (packedStereoCallback) {
             packedStereo = env->CallBooleanMethod(activity, packedStereoCallback) == JNI_TRUE;
             if (env->ExceptionCheck()) {
@@ -895,6 +919,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                     glUniformMatrix4fv(matrixLoc, 1, GL_FALSE, transform);
                     glUniform1f(eyeLoc, static_cast<float>(eye));
                     glUniform1f(packedStereoLoc, packedStereo ? 1.f : 0.f);
+                    glUniform1f(videoAspectLoc, videoAspect);
+                    glUniform1f(viewportAspectLoc, static_cast<float>(sc.width) / static_cast<float>(sc.height));
                     glUniform1f(useVideoLoc, hasVideo ? 1.f : 0.f);
                     glUniform1f(timeLoc, static_cast<float>(
                         frameState.predictedDisplayTime / 1.0e9));
