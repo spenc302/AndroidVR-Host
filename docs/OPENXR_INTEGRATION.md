@@ -1,22 +1,38 @@
 # Native Quest OpenXR integration
 
-The Quest companion includes the Khronos Android OpenXR loader and a small JNI/C++ diagnostic probe.
+The Quest companion now contains a source-level immersive OpenXR renderer, not only a loader probe.
 
-## Current implementation
+## Runtime and session
 
-- Android Gradle Prefab is enabled for the OpenXR AAR.
-- CMake links the native diagnostic library against `OpenXR::openxr_loader`.
-- The Kotlin bridge passes the Android VM and Activity context to `xrInitializeLoaderKHR`.
-- The probe enumerates runtime extensions, initializes the Android loader, creates an OpenXR instance, queries the HMD system and available view configurations, then destroys the instance.
-- `XR_EXT_hand_tracking` is enabled at instance creation when the runtime advertises it.
-- The Quest manifest declares `com.oculus.permission.HAND_TRACKING` and the optional `oculus.software.handtracking` feature, as required by Meta's hand-tracking documentation.
+- Khronos Android OpenXR loader 1.1.65 is included through Prefab.
+- Native code initializes the loader with the Android VM and Activity.
+- The instance enables Android create-instance and OpenGL ES graphics extensions; hand tracking is enabled when the runtime advertises XR_EXT_hand_tracking.
+- The native session queries OpenGL ES graphics requirements, creates an EGL/GLES context, creates a local reference space and view space, and handles session-state events.
+- A primary stereo view configuration creates one color swapchain per eye.
+- The frame loop calls xrWaitFrame, xrBeginFrame, xrLocateViews, acquires/waits/releases swapchain images, and submits an XrCompositionLayerProjection through xrEndFrame.
 
-## Current limitations
+## Video presentation
 
-This is still not a functioning immersive renderer. The diagnostic creates an OpenXR instance and discovers the HMD system, but does not create a session, configure stereo swapchains, render frames, decode video, or sample head/controller/hand tracking. The existing companion screen remains a regular Android activity. Enabling the hand-tracking permission and extension does not itself produce joint data; trackers must be created and sampled during a live OpenXR session.
+The native renderer creates an OpenGL ES external texture and supplies its texture name to the Kotlin Activity. The Activity creates a SurfaceTexture/Surface and configures the H.264 decoder to render into that Surface. On each new decoded frame, SurfaceTexture supplies its transform matrix. The native renderer samples the left or right half of the packed side-by-side video into the corresponding OpenXR eye swapchain.
 
-## Build and verify
+When no video frame is available, the renderer draws a moving diagnostic pattern. This proves only the source-level render path; it has not yet been compiled or displayed on a headset.
 
-Build `:quest-client:assembleDebug` with Android SDK 35, NDK and CMake 3.22.1 installed. Install the resulting APK on Quest 2, open the companion screen, and run **Probe Quest OpenXR Runtime**. Record the complete status text and any build error before proceeding to session creation.
+## Tracking and controllers
 
-The OpenXR loader must be initialized with the Android VM and application context before instance creation. The project currently pins Khronos loader 1.1.65.
+- Head pose is located from the OpenXR view space relative to the local reference space.
+- XR_EXT_hand_tracking creates left and right hand trackers and samples wrist and fingertip positions with validity flags.
+- The Oculus Touch interaction profile binds grip pose, trigger, squeeze, thumbstick, primary/secondary buttons, menu and thumbstick click.
+- Samples are sent at approximately 30 Hz to the phone over Wi-Fi TCP 47779 or the ADB USB tunnel.
+
+The current tracking packet includes OpenXR predicted display time. A synchronized phone/Quest clock-offset exchange and coordinate-space calibration are still required before using these samples for precision remote rendering.
+
+## Important limitations
+
+- No PC/game capture source is included. The phone currently encodes a synthetic test chart.
+- The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
+- Hand/controller availability depends on Quest runtime support, permissions and user settings.
+- OpenVR and Oculus PC API support requires separate PC-side adapters and is not implemented in this Android client.
+
+## Build
+
+Build :quest-client:assembleDebug with Android SDK 36, JDK 17, NDK and CMake 3.22.1 installed. Run Probe Quest OpenXR Runtime for loader diagnostics or Start immersive OpenXR to request the native session. The latter has not yet been tested on Quest 2.
