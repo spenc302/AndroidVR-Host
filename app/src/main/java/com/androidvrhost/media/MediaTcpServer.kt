@@ -1,15 +1,16 @@
 package com.androidvrhost.media
 
-import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketException
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Dedicated Wi-Fi media channel. Control remains on TCP 47777; video uses 47778.
- * One Quest receiver is accepted at a time. Calls to sendFrame never queue frames.
+ * Dedicated Wi-Fi media channel. Frames are queued with a bounded capacity;
+ * stale frames are dropped rather than blocking the encoder drain thread.
  */
 class MediaTcpServer(
     private val port: Int = DEFAULT_PORT,
@@ -17,9 +18,12 @@ class MediaTcpServer(
 ) {
     @Volatile private var running = false
     @Volatile private var client: Socket? = null
-    @Volatile private var output: DataOutputStream? = null
+    @Volatile private var serverSocket: ServerSocket? = null
     private var worker: Thread? = null
+    @Volatile private var writerThread: Thread? = null
     private val sequence = AtomicLong(0)
+    private val queue = ArrayBlockingQueue<ByteArray>(4)
+    private val queueLock = Any()
     @Volatile private var cachedCodecConfig: CodecConfig? = null
 
     private data class CodecConfig(val bytes: ByteArray, val width: Int, val height: Int)
@@ -31,32 +35,63 @@ class MediaTcpServer(
             try {
                 ServerSocket(port).use { server ->
                     serverSocket = server
-                    onStatus("Media listener on TCP $port")
+                    onStatus("Media listener on TCP " + port)
                     while (running) {
                         val accepted = server.accept()
                         accepted.tcpNoDelay = true
                         accepted.keepAlive = true
-                        client = accepted
-                        output = DataOutputStream(BufferedOutputStream(accepted.getOutputStream()))
-                        cachedCodecConfig?.let { cached ->
-                            sendFrame(EncodedAccessUnit(cached.bytes, 0L, 2),
-                                cached.width, cached.height, 0L)
+                        val stream = accepted.getOutputStream()
+                        synchronized(queueLock) {
+                            client = accepted
+                            queue.clear()
+                            cachedCodecConfig?.let { cached ->
+                                queue.offer(encodePacket(
+                                    EncodedAccessUnit(cached.bytes, 0L, 2),
+                                    cached.width, cached.height, 0L
+                                ))
+                            }
                         }
                         onStatus("Media receiver connected")
+                        val writer = Thread({
+                            try {
+                                while (running && client === accepted && !accepted.isClosed) {
+                                    val packet = try {
+                                        queue.poll(100, TimeUnit.MILLISECONDS)
+                                    } catch (_: InterruptedException) {
+                                        break
+                                    } ?: continue
+                                    stream.write(packet)
+                                    stream.flush()
+                                }
+                            } catch (error: Exception) {
+                                if (running) onStatus("Media send failed: " +
+                                    (error.message ?: "connection error"))
+                                try { accepted.close() } catch (_: Exception) {}
+                            }
+                        }, "AndroidVR-Media-Writer").apply {
+                            isDaemon = true
+                            writerThread = this
+                            start()
+                        }
                         try {
                             while (running && !accepted.isClosed) Thread.sleep(250)
                         } catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
                         } finally {
+                            writer.interrupt()
+                            if (writerThread === writer) writerThread = null
                             try { accepted.close() } catch (_: Exception) {}
-                            client = null
-                            output = null
+                            synchronized(queueLock) {
+                                if (client === accepted) client = null
+                                queue.clear()
+                            }
                             if (running) onStatus("Media receiver disconnected")
                         }
                     }
                 }
-            } catch (e: Exception) {
-                if (running) onStatus("Media server error: ${e.message ?: "unknown"}")
+            } catch (error: Exception) {
+                if (running) onStatus("Media server error: " +
+                    (error.message ?: "unknown"))
             } finally {
                 running = false
                 serverSocket = null
@@ -64,57 +99,67 @@ class MediaTcpServer(
         }, "AndroidVR-MediaServer").apply { isDaemon = true; start() }
     }
 
-    @Volatile private var serverSocket: ServerSocket? = null
-
-    /** Sends the encoder's SPS/PPS bytes before the first keyframe when available. */
+    /** Cache codec setup for the next receiver, even if no Quest is connected yet. */
     fun sendCodecConfig(bytes: ByteArray, width: Int, height: Int): Boolean {
         if (bytes.isEmpty()) return false
         cachedCodecConfig = CodecConfig(bytes.copyOf(), width, height)
         return sendFrame(EncodedAccessUnit(bytes, 0L, 2), width, height, 0L)
     }
 
-    /** Returns false when no receiver is connected or a frame could not be sent. */
-    @Synchronized
+    /** Queues a packet without blocking the encoder thread; drops the oldest stale frame if full. */
     fun sendFrame(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
-        val stream = output ?: return false
-        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES) return false
-        return try {
-            val keyFrame = (frame.flags and 1) != 0
-            val payloadLength = VIDEO_METADATA_BYTES + frame.bytes.size
-            stream.writeInt(MAGIC)
-            stream.writeByte(VERSION)
-            stream.writeByte(CHANNEL_VIDEO)
-            val codecConfig = (frame.flags and 2) != 0
-            val packetFlags = (if (keyFrame) FLAG_KEY_FRAME else 0) or
-                (if (codecConfig) FLAG_CODEC_CONFIG else 0)
-            stream.writeShort(packetFlags)
-            stream.writeInt(payloadLength)
-            stream.writeLong(sequence.getAndIncrement())
-            stream.writeLong(frameId)
-            stream.writeLong(frame.presentationTimeUs * 1000L)
-            stream.writeInt(width)
-            stream.writeInt(height)
-            stream.writeByte(EYE_PACKED_STEREO)
-            stream.writeByte(CODEC_H264)
-            stream.writeShort(0)
-            stream.write(frame.bytes)
-            stream.flush()
-            true
-        } catch (e: Exception) {
-            try { client?.close() } catch (_: Exception) {}
-            client = null
-            output = null
-            onStatus("Media send failed: ${e.message ?: "connection error"}")
-            false
+        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES ||
+            width <= 0 || height <= 0 || width % 2 != 0) return false
+        val packet = encodePacket(frame, width, height, frameId)
+        synchronized(queueLock) {
+            if (client == null) return false
+            if (queue.offer(packet)) return true
+            val codecConfig = (frame.flags and FLAG_CODEC_CONFIG) != 0
+            if (codecConfig) queue.clear() else queue.poll()
+            return queue.offer(packet)
         }
+    }
+
+    private fun encodePacket(
+        frame: EncodedAccessUnit,
+        width: Int,
+        height: Int,
+        frameId: Long
+    ): ByteArray {
+        val payloadLength = VIDEO_METADATA_BYTES + frame.bytes.size
+        val packet = ByteArrayOutputStream(HEADER_BYTES + payloadLength)
+        DataOutputStream(packet).use { data ->
+            val keyFrame = (frame.flags and FLAG_KEY_FRAME) != 0
+            val codecConfig = (frame.flags and FLAG_CODEC_CONFIG) != 0
+            val flags = (if (keyFrame) FLAG_KEY_FRAME else 0) or
+                (if (codecConfig) FLAG_CODEC_CONFIG else 0)
+            data.writeInt(MAGIC)
+            data.writeByte(VERSION)
+            data.writeByte(CHANNEL_VIDEO)
+            data.writeShort(flags)
+            data.writeInt(payloadLength)
+            data.writeLong(sequence.getAndIncrement())
+            data.writeLong(frameId)
+            data.writeLong(frame.presentationTimeUs * 1000L)
+            data.writeInt(width)
+            data.writeInt(height)
+            data.writeByte(EYE_PACKED_STEREO)
+            data.writeByte(CODEC_H264)
+            data.writeShort(0)
+            data.write(frame.bytes)
+        }
+        return packet.toByteArray()
     }
 
     fun stop() {
         running = false
         try { client?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
+        writerThread?.interrupt()
         worker?.interrupt()
+        queue.clear()
         worker = null
+        writerThread = null
     }
 
     companion object {
@@ -126,6 +171,7 @@ class MediaTcpServer(
         private const val FLAG_CODEC_CONFIG = 2
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
+        private const val HEADER_BYTES = 20
         private const val VIDEO_METADATA_BYTES = 28
         private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
     }
