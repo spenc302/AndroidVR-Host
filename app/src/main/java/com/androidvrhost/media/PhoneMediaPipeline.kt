@@ -15,7 +15,8 @@ class PhoneMediaPipeline(
     private val height: Int,
     private val bitRate: Int = 20_000_000,
     private val frameRate: Int = 72,
-    private val onError: (String) -> Unit = {}
+    private val onError: (String) -> Unit = {},
+    private val onEncodedAccessUnit: ((EncodedAccessUnit, Int, Int, Long) -> Unit)? = null
 ) {
     @Volatile private var running = false
     private var encoder: H264SurfaceEncoder? = null
@@ -32,13 +33,22 @@ class PhoneMediaPipeline(
             onAccessUnit = { unit ->
                 if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                     mediaServer.sendCodecConfig(unit.bytes, width, height)
+                    onEncodedAccessUnit?.invoke(unit, width, height, 0L)
                 } else {
-                    mediaServer.sendFrame(unit, width, height, frameIds.getAndIncrement())
+                    val frameId = frameIds.getAndIncrement()
+                    mediaServer.sendFrame(unit, width, height, frameId)
+                    onEncodedAccessUnit?.invoke(unit, width, height, frameId)
                 }
             },
             onOutputFormat = { format ->
                 val codecData = H264SurfaceEncoder.extractCodecSpecificData(format)
-                if (codecData.isNotEmpty()) mediaServer.sendCodecConfig(codecData, width, height)
+                if (codecData.isNotEmpty()) {
+                    mediaServer.sendCodecConfig(codecData, width, height)
+                    onEncodedAccessUnit?.invoke(
+                        EncodedAccessUnit(codecData, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG),
+                        width, height, 0L
+                    )
+                }
             }
         )
         created.start()
