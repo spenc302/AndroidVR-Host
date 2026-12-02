@@ -34,6 +34,7 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
+import com.androidvrhost.media.PcFrameIngressServer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -46,6 +47,7 @@ class MainActivity : Activity() {
     private var wifiServer: WifiHostServer? = null
     private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
+    private var pcFrameIngressServer: PcFrameIngressServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
     @Volatile private var lastUsbTrackingUiUpdateMs = 0L
@@ -134,6 +136,14 @@ class MainActivity : Activity() {
             setOnClickListener { startUsbAdbConnection() }
         })
         page.addView(Button(this).apply {
+            text = "Start PC runtime bridge"
+            setOnClickListener { startPcRuntimeBridge() }
+        })
+        page.addView(Button(this).apply {
+            text = "Stop PC runtime bridge"
+            setOnClickListener { stopPcRuntimeBridge() }
+        })
+        page.addView(Button(this).apply {
             text = "Start stereo test stream"
             setOnClickListener { startStereoTestStream() }
         })
@@ -145,6 +155,7 @@ class MainActivity : Activity() {
             text = "Stop host"
             setOnClickListener {
                 stopStereoTestStream()
+                stopPcRuntimeBridge()
                 stopUsbTunnel()
                 wifiServer?.stop()
                 wifiServer = null
@@ -177,7 +188,8 @@ class MainActivity : Activity() {
         page.addView(text(
             "OpenXR: immersive GLES session, stereo swapchains and video texture path implemented; device verification pending\n" +
                 "OpenVR: compatibility adapter remains future work\nOculus PC API: compatibility adapter remains future work\n" +
-                "H.264: Wi-Fi and ADB USB tunnel media paths implemented; real PC/game capture source remains future work\n" +
+                "PC source: H.264 ingress on TCP 47780 accepts OpenXR/OpenVR/Oculus-PC bridge clients; API capture adapters remain future work\n" +
+                "H.264: Wi-Fi and ADB USB tunnel media paths implemented; synthetic chart is the built-in source\n" +
                 "Tracking: head pose, Touch controller actions and hand-joint samples forwarded to phone; device verification pending",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
@@ -330,7 +342,47 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startPcRuntimeBridge() {
+        if (pcFrameIngressServer != null) {
+            lastMessage = "PC runtime bridge is already listening on TCP 47780."
+            refresh()
+            return
+        }
+        stopStereoTestStream()
+        if (mediaServer == null) {
+            mediaServer = MediaTcpServer { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }.also { it.start() }
+        }
+        pcFrameIngressServer = PcFrameIngressServer(
+            onFrame = { unit, width, height, frameId ->
+                if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                    cachedUsbCodecConfig = unit
+                    mediaServer?.sendCodecConfig(unit.bytes, width, height)
+                } else {
+                    mediaServer?.sendFrame(unit, width, height, frameId)
+                }
+                usbTunnelClient?.sendVideo(unit, width, height, frameId)
+            },
+            onStatus = { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }
+        ).also { it.start() }
+        lastMessage = "PC runtime H.264 ingress listening on TCP 47780. Connect a PC bridge using backend openxr, openvr or oculus_pc."
+        refresh()
+    }
+
+    private fun stopPcRuntimeBridge() {
+        pcFrameIngressServer?.stop()
+        pcFrameIngressServer = null
+    }
+
     private fun startStereoTestStream() {
+        if (pcFrameIngressServer != null) {
+            lastMessage = "Stop the PC runtime bridge before starting the synthetic test chart."
+            refresh()
+            return
+        }
         if (testPatternRenderer != null) {
             lastMessage = "Stereo test stream is already running."
             refresh()
@@ -475,6 +527,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopStereoTestStream()
+        stopPcRuntimeBridge()
         stopUsbTunnel()
         wifiServer?.stop()
         wifiServer = null
