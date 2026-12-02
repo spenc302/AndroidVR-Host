@@ -22,6 +22,8 @@ import com.androidvrhost.transport.TransportKind
 import com.androidvrhost.transport.UsbDiagnostics
 import com.androidvrhost.transport.WifiHostServer
 import com.androidvrhost.media.MediaTcpServer
+import com.androidvrhost.media.PhoneMediaPipeline
+import com.androidvrhost.media.StereoTestPatternRenderer
 import com.flyfishxu.kadb.usb.KadbUsb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -36,6 +38,8 @@ class MainActivity : Activity() {
     private var session = SessionState()
     private var wifiServer: WifiHostServer? = null
     private var mediaServer: MediaTcpServer? = null
+    private var mediaPipeline: PhoneMediaPipeline? = null
+    private var testPatternRenderer: StereoTestPatternRenderer? = null
     private var lastMessage = "Start the Wi-Fi listener, then connect from AndroidVR Client on Quest."
 
     private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION" }
@@ -116,8 +120,17 @@ class MainActivity : Activity() {
             setOnClickListener { startUsbAdbConnection() }
         })
         page.addView(Button(this).apply {
+            text = "Start stereo test stream"
+            setOnClickListener { startStereoTestStream() }
+        })
+        page.addView(Button(this).apply {
+            text = "Stop stereo test stream"
+            setOnClickListener { stopStereoTestStream() }
+        })
+        page.addView(Button(this).apply {
             text = "Stop host"
             setOnClickListener {
+                stopStereoTestStream()
                 wifiServer?.stop()
                 wifiServer = null
                 mediaServer?.stop()
@@ -133,7 +146,8 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
-                "then enter the phone IP and port 47777 in AndroidVR Client.\n\n" +
+                "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
+                "Start stereo test stream here and Connect video receiver on Quest.\n\n" +
                 "USB: keep the phone as USB host, connect the Quest as the downstream device, " +
                 "enable Quest Developer Mode and USB debugging, then approve both Android USB " +
                 "access and the Quest's Allow USB debugging prompt. Keep this app open.",
@@ -146,7 +160,7 @@ class MainActivity : Activity() {
         page.addView(text(
             "OpenXR: runtime probe implemented; immersive session/rendering pending\n" +
                 "OpenVR: adapter planned\nOculus PC API: adapter planned\n" +
-                "H.264 encoder/decoder and media transport: source implemented; renderer/source integration pending\n" +
+                "H.264 encoder, media transport and stereo test source: source implemented; Quest OpenXR output pending\n" +
                 "Hand tracking: Quest manifest capability enabled; runtime joint sampling pending",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
@@ -156,6 +170,47 @@ class MainActivity : Activity() {
         })
         setContentView(ScrollView(this).apply { addView(page) })
         refresh()
+    }
+
+    private fun startStereoTestStream() {
+        if (testPatternRenderer != null) {
+            lastMessage = "Stereo test stream is already running."
+            refresh()
+            return
+        }
+        if (mediaServer == null) {
+            mediaServer = MediaTcpServer { message ->
+                runOnUiThread { lastMessage = message; refresh() }
+            }.also { it.start() }
+        }
+        try {
+            val pipeline = PhoneMediaPipeline(
+                mediaServer = checkNotNull(mediaServer),
+                width = TEST_WIDTH,
+                height = TEST_HEIGHT,
+                bitRate = 8_000_000,
+                frameRate = 60
+            )
+            val encoderSurface = pipeline.start()
+            val renderer = StereoTestPatternRenderer(encoderSurface, TEST_WIDTH, TEST_HEIGHT)
+            mediaPipeline = pipeline
+            testPatternRenderer = renderer
+            renderer.start()
+            lastMessage = "Packed side-by-side H.264 test pattern is running at ${TEST_WIDTH}x${TEST_HEIGHT}. " +
+                "On Quest, enter this phone's IP and tap Connect video receiver. " +
+                "This validates Wi-Fi encode/transport/decode preview, not OpenXR VR presentation."
+        } catch (error: Exception) {
+            stopStereoTestStream()
+            lastMessage = "Unable to start stereo test stream: ${error.message ?: error.javaClass.simpleName}"
+        }
+        refresh()
+    }
+
+    private fun stopStereoTestStream() {
+        testPatternRenderer?.stop()
+        testPatternRenderer = null
+        mediaPipeline?.stop()
+        mediaPipeline = null
     }
 
     private fun startUsbAdbConnection() {
@@ -228,10 +283,11 @@ class MainActivity : Activity() {
             wifiServer?.stop()
             wifiServer = null
             session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
-            mediaServer?.stop()
-            mediaServer = MediaTcpServer { message ->
-                runOnUiThread { lastMessage = message; refresh() }
-            }.also { it.start() }
+            if (mediaServer == null) {
+                mediaServer = MediaTcpServer { message ->
+                    runOnUiThread { lastMessage = message; refresh() }
+                }.also { it.start() }
+            }
             wifiServer = WifiHostServer { message ->
                 runOnUiThread {
                     lastMessage = message
@@ -249,6 +305,7 @@ class MainActivity : Activity() {
             lastMessage = "Starting Wi-Fi listener on TCP ports 47777 and 47778…"
             refresh()
         } else {
+            stopStereoTestStream()
             wifiServer?.stop()
             wifiServer = null
             mediaServer?.stop()
@@ -286,6 +343,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopStereoTestStream()
         wifiServer?.stop()
         wifiServer = null
         mediaServer?.stop()
@@ -295,5 +353,10 @@ class MainActivity : Activity() {
             usbReceiverRegistered = false
         }
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TEST_WIDTH = 1280
+        private const val TEST_HEIGHT = 720
     }
 }
