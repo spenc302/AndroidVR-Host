@@ -20,6 +20,7 @@
 #include <thread>
 #include <vector>
 #include <algorithm>
+#include <cerrno>
 
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -205,6 +206,20 @@ GLuint createVideoProgram() {
         return 0;
     }
     return program;
+}
+
+bool sendAll(int fd, const std::string& payload) {
+    size_t sent = 0;
+    while (sent < payload.size()) {
+        const ssize_t count = send(fd, payload.data() + sent, payload.size() - sent, MSG_NOSIGNAL);
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (count == 0) return false;
+        sent += static_cast<size_t>(count);
+    }
+    return true;
 }
 
 int connectTracking(const std::string& host, int port) {
@@ -807,10 +822,11 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     if (javaSurface) env->DeleteLocalRef(javaSurface);
 
     int trackingFd = connectTracking(host, 47779);
+    auto lastTrackingConnectAttempt = std::chrono::steady_clock::now();
     if (trackingFd >= 0) reportStatus(env, activity, statusCallback,
         "OpenXR session created. Stereo rendering active; Wi-Fi tracking receiver connected.");
     else reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Stereo rendering active; tracking will use the USB tunnel when available.");
+        "OpenXR session created. Stereo rendering active; Wi-Fi tracking will reconnect when available.");
 
     bool sessionRunning = false;
     bool exitRenderLoop = false;
@@ -998,15 +1014,25 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         endInfo.layers = endInfo.layerCount ? layers : nullptr;
         xrEndFrame(session, &endInfo);
 
+        const auto trackingNow = std::chrono::steady_clock::now();
+        if (trackingFd < 0 && !host.empty() &&
+            trackingNow - lastTrackingConnectAttempt >= std::chrono::seconds(1)) {
+            lastTrackingConnectAttempt = trackingNow;
+            trackingFd = connectTracking(host, 47779);
+            if (trackingFd >= 0) {
+                reportStatus(env, activity, statusCallback, "Wi-Fi tracking receiver reconnected.");
+            }
+        }
         if (trackingFd >= 0 || trackingCallback) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions, viewState.viewStateFlags, frameState.predictedDisplayPeriod,
                 views, viewConfigs);
             const std::string line = sample + "\n";
-            if (trackingFd >= 0) {
-                const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
-                (void)sent;
+            if (trackingFd >= 0 && !sendAll(trackingFd, line)) {
+                close(trackingFd);
+                trackingFd = -1;
+                lastTrackingConnectAttempt = trackingNow;
             }
             if (trackingCallback) {
                 jstring value = env->NewStringUTF(sample.c_str());
