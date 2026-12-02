@@ -69,6 +69,10 @@ class PhoneMediaPipeline(
         return surface
     }
 
+    fun requestKeyFrame() {
+        encoder?.requestKeyFrame()
+    }
+
     fun stop() {
         running = false
         drainThread?.interrupt()
