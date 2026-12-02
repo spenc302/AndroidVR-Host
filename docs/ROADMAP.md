@@ -25,10 +25,9 @@
 - [x] Fix topology: phone is USB host, Quest is USB peripheral
 - [x] Inspect USB interfaces and endpoint directions
 - [x] Add generic bidirectional USB bulk transport groundwork
-- [x] Add ADB-over-USB library dependency
-- [x] Add ADB interface discovery and Android USB permission request
-- [x] Add authenticated ADB shell probe UI
-- [ ] Keep one ADB session alive and add USB control/media port forwarding
+- [ ] Select and validate a Quest-compatible USB interface
+- [ ] Integrate a toolchain-compatible ADB-over-USB host
+- [ ] Keep one authenticated ADB session alive and add USB control/media port forwarding
 - [ ] Add Quest-side local control/media listeners for the forwarded USB connection
 - [ ] Verify USB data in both directions on the actual adapter/headset
 - [ ] Verify adapter downstream power is sufficient to charge Quest during use
