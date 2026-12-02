@@ -1,6 +1,6 @@
 # Roadmap
 
-Checkboxes distinguish source implementation from physical verification. A checked source item is not a claim that the feature has been built or tested.
+Checkboxes distinguish source implementation from physical verification. Checked source items are not claims that the feature has been built or tested.
 
 ## v0.1 — Android/Quest foundation
 - [x] Android phone host and Quest companion project structure
@@ -22,13 +22,13 @@ Checkboxes distinguish source implementation from physical verification. A check
 ## v0.3 — Phone transport and media
 - [x] Wi-Fi control/video/tracking source
 - [x] Phone-host ADB USB tunnel source (phone host, Quest downstream device)
-- [x] Full-duplex video and tracking tunnel framing
-- [x] Android MediaCodec synthetic test stream
-- [x] User-consented MediaProjection phone-screen mirror source
+- [x] Full-duplex USB video and tracking framing
+- [x] Android MediaCodec synthetic stereo diagnostic stream
+- [x] User-consented mono phone-screen mirror source
 - [x] Clock offset estimation over Wi-Fi and USB
 - [ ] Verify USB topology, data flow and downstream power
 - [ ] Verify Wi-Fi/USB reconnect and simultaneous readiness
-- [ ] Add authenticated pairing, encryption, bitrate adaptation and robust frame pacing
+- [ ] Add authenticated pairing, encryption, adaptive bitrate and robust frame pacing
 
 ## v0.4 — Phone application execution and session service
 - [x] Native installed-Android-app discovery, search and launch drawer
@@ -37,14 +37,15 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Freshness-checked tracking-frame access and monotonic timestamp rejection
 - [x] Per-eye view-configuration access
 - [x] Normalized controller action-state mapping for both hands
+- [x] Yaw-only recenter and origin translation for head, controllers and hand joints
 - [x] Haptic dispatch back to Quest
-- [ ] Recenter, coordinate transforms, predicted display time and clock drift model
+- [ ] Predicted display time, clock drift model and full reference-space management
 - [ ] Real application graphics capture path
 
-## v0.5 — Shared VR API adapters
+## v0.5 — Real application API adapters
 - [ ] Integrate a real Android OpenXR runtime library and Android runtime broker discovery
 - [ ] Expose Quest-derived 6DoF poses through the actual OpenXR API
-- [ ] Implement OpenXR spaces, actions, timing and session lifecycle
+- [ ] Implement OpenXR spaces, actions, timing, swapchains and frame submission
 - [ ] Receive real application eye swapchain images and route them to Android MediaCodec
 - [ ] Run a selected Android OpenXR application on the phone and present it on Quest
 - [ ] Map the first required OpenVR device, pose, input and compositor APIs
@@ -56,4 +57,4 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Dynamic resolution and adaptive bitrate
 - [ ] Audio transport
 - [ ] Robust session recovery and per-application profiles
-- [ ] Expand graphics/API/application compatibility based on measured results
+- [ ] Expand compatibility based on measured results
