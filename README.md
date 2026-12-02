@@ -11,7 +11,7 @@ The Android phone is the compute host. Quest is the stereo display, tracking and
 - **API adapters:** OpenXR is the first planned end-to-end adapter. OpenVR and Oculus PC API compatibility are later, separate targets.
 - **Phone media:** The current sources are a synthetic stereo diagnostic stream and a consent-based mono screen mirror. Capturing real left/right application eye images and encoding them with MediaCodec remains to be implemented.
 - **Quest client:** A native Quest app uses Quest OpenXR for stereo presentation, decodes incoming video and sends head, controller and supported hand tracking to the phone.
-- **Bidirectional transport:** USB and Wi-Fi carry video toward Quest and tracking/input/haptics in the reverse direction.
+- **Bidirectional transport:** USB is preferred for video when connected; Wi-Fi remains a live standby path and can take over after USB video becomes stale. Tracking/input/haptics travel in the reverse direction.
 
 ## Source snapshot
 
