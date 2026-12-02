@@ -36,7 +36,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Define common XR session service, clock model and coordinate spaces
 - [ ] Establish a first real-game graphics capture path
 
-## v0.5 — OpenXR compatibility bridge
+## v0.5 — Shared VR API bridge foundation
 - [ ] Define common adapter contracts for OpenXR, OpenVR and Oculus PC API together
 - [ ] Scaffold all three API compatibility modules against the shared session service
 - [ ] Choose Monado adaptation versus a purpose-built Wine-loadable OpenXR runtime bridge
