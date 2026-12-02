@@ -1,6 +1,6 @@
 # Native Quest OpenXR integration
 
-The Quest companion now contains a source-level immersive OpenXR renderer, not only a loader probe.
+The Quest companion contains a source-level immersive OpenXR renderer. This is the **headset client** path; it is separate from the OpenXR compatibility runtime that must eventually be loaded by games executing on the Android phone.
 
 ## Runtime and session
 
@@ -26,12 +26,18 @@ When no video frame is available, the renderer draws a moving diagnostic pattern
 
 The current tracking packet includes OpenXR predicted display time. A synchronized phone/Quest clock-offset exchange and coordinate-space calibration are still required before using these samples for precision remote rendering.
 
-## Important limitations
+## Important architecture distinction
 
-- No PC/game capture source is included in the Android app. It receives H.264 from the synthetic phone test chart or a future PC runtime bridge.
+The Quest's OpenXR runtime drives the physical headset display and obtains headset/controller/hand tracking. It does not run the PC game and does not provide a PC-compatible runtime to the phone.
+
+The phone still needs a separate compatibility layer for Windows PCVR applications running inside Wine/Winlator. That layer must expose OpenXR first, then OpenVR and Oculus PC API compatibility, and forward game poses/actions and eye images through the AndroidVR session service. See [ANDROID_HOST_RUNTIME.md](ANDROID_HOST_RUNTIME.md).
+
+## Current limitations
+
+- No PC game currently supplies frames to the Android app; the only built-in source is the synthetic phone test chart.
+- The phone-side Windows game compatibility environment and API bridges are not implemented.
 - The renderer uses a GLES pbuffer context and a simple full-screen shader; runtime-specific compositor requirements and frame pacing need hardware verification.
 - Hand/controller availability depends on Quest runtime support, permissions and user settings.
-- OpenVR and Oculus PC API support requires separate PC-side adapters and is not implemented in this Android client.
 
 ## Build
 
