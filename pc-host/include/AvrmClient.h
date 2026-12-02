@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -61,7 +62,7 @@ private:
 #else
         -1;
 #endif
-    std::uint64_t sequence_ = 0;
+    std::atomic<std::uint64_t> sequence_{0};
     bool winsockStarted_ = false;
 };
 
