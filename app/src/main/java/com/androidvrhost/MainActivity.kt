@@ -26,6 +26,7 @@ import android.graphics.Typeface
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.Toast
 import android.text.Editable
 import android.text.TextWatcher
@@ -552,6 +553,12 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, 3, 0, 3)
             }
+            row.addView(ImageView(this).apply {
+                setImageDrawable(app.icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(44, 44)
+                setPadding(4, 4, 8, 4)
+            })
             row.addView(TextView(this).apply {
                 text = "${app.label}\n${app.packageName}"
                 textSize = 13f
