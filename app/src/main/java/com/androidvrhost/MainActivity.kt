@@ -232,7 +232,7 @@ class MainActivity : Activity() {
                     try {
                         val response = adb.shell("echo ANDROIDVR_USB_OK; getprop ro.product.model")
                         check(response.exitCode == 0) {
-                            "ADB shell failed ($"+"{response.exitCode}): $"+"{response.output}"
+                            "ADB shell failed (${response.exitCode}): ${response.output}"
                         }
                         val forward = adb.tcpForward(
                             hostPort = UsbTunnelClient.DEFAULT_PORT,
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
                 usbTunnelRunning = false
                 lastMessage = result.fold(
                     onSuccess = { "ADB USB tunnel closed. Quest response: $it" },
-                    onFailure = { "ADB USB tunnel failed: $"+"{it.message ?: it.javaClass.simpleName}" }
+                    onFailure = { "ADB USB tunnel failed: ${it.message ?: it.javaClass.simpleName}" }
                 )
                 refresh()
             }
