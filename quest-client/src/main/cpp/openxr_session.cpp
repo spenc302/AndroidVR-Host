@@ -355,7 +355,8 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
                          PFN_xrLocateHandJointsEXT locateHands,
                          XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker,
                          const ControllerActions& controllers,
-                         const std::vector<XrView>& locatedViews) {
+                         const std::vector<XrView>& locatedViews,
+                         const std::vector<XrViewConfigurationView>& viewConfigs) {
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
     std::ostringstream out;
@@ -368,26 +369,30 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
     appendVector(out, head.pose.position);
     out << ",\"orientation\":";
     appendQuaternion(out, head.pose.orientation);
-    std::vector<const XrView*> validViews;
-    for (const auto& view : locatedViews) {
-        const auto& fov = view.fov;
+    std::vector<size_t> validViewIndices;
+    for (size_t index = 0; index < locatedViews.size(); ++index) {
+        const auto& fov = locatedViews[index].fov;
         if (std::isfinite(fov.angleLeft) && std::isfinite(fov.angleRight) &&
             std::isfinite(fov.angleUp) && std::isfinite(fov.angleDown) &&
             fov.angleLeft < 0.0f && fov.angleRight > 0.0f &&
-            fov.angleUp > 0.0f && fov.angleDown < 0.0f) {
-            validViews.push_back(&view);
+            fov.angleUp > 0.0f && fov.angleDown < 0.0f &&
+            index < viewConfigs.size()) {
+            validViewIndices.push_back(index);
         }
     }
-    out << "},\"view_configuration\":{\"view_count\":" << validViews.size()
+    out << "},\"view_configuration\":{\"view_count\":" << validViewIndices.size()
         << ",\"views\":[";
-    for (size_t viewIndex = 0; viewIndex < validViews.size(); ++viewIndex) {
+    for (size_t viewIndex = 0; viewIndex < validViewIndices.size(); ++viewIndex) {
         if (viewIndex) out << ",";
-        const auto& view = *validViews[viewIndex];
+        const size_t index = validViewIndices[viewIndex];
+        const auto& view = locatedViews[index];
+        const auto& config = viewConfigs[index];
         out << "{\"fov\":{\"left\":" << finiteOrZero(view.fov.angleLeft)
             << ",\"right\":" << finiteOrZero(view.fov.angleRight)
             << ",\"up\":" << finiteOrZero(view.fov.angleUp)
             << ",\"down\":" << finiteOrZero(view.fov.angleDown)
-            << "}}";
+            << "},\"resolution\":{\"width\":" << config.recommendedImageRectWidth
+            << ",\"height\":" << config.recommendedImageRectHeight << "}}";
     }
     out << "]},\"hands\":{";
 
@@ -983,7 +988,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             now - lastTrackingSend >= std::chrono::milliseconds(33)) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
-                controllerActions, views);
+                controllerActions, views, viewConfigs);
             const std::string line = sample + "\n";
             if (trackingFd >= 0) {
                 const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
