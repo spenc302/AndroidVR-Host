@@ -46,7 +46,7 @@ These are useful foundations, but they do not yet run a PCVR game on Android.
 - Identify the actual Winlator/Wine/Box64 environment and ABI variants the project will target.
 - Define how the AndroidVR host launches an installed game inside that environment.
 - Define per-game runtime selection, environment variables, library paths and graphics translation configuration.
-- Keep this layer modular; do not fork or replace the user's existing Winlator project as part of this repository without an explicit integration plan.
+- Integrate with the existing Winlator/Wine environment as a separate compatibility layer. Do not duplicate or replace that environment inside this repository; define a clean integration boundary.
 
 ### 2. Common XR session service
 
@@ -56,7 +56,11 @@ These are useful foundations, but they do not yet run a PCVR game on Android.
 - Route game haptics and recenter/session commands back to Quest.
 - Handle disconnects, invalid poses and clock conversion.
 
-### 3. OpenXR bridge — first API target
+### 3. API compatibility bridges — designed together from the beginning
+
+Create the common adapter contract and scaffold all three API families together. OpenXR is the first end-to-end implementation target because it gives us a standards-based vertical slice, but OpenVR and Oculus PC must not be designed as unrelated later add-ons.
+
+#### OpenXR bridge — first vertical slice
 
 - Provide a Windows-ABI-compatible OpenXR runtime interface that the OpenXR loader inside Wine can discover and load.
 - Implement the required loader/runtime negotiation and a deliberately scoped first feature set.
@@ -64,13 +68,13 @@ These are useful foundations, but they do not yet run a PCVR game on Android.
 - Receive submitted swapchain eye images and hand them to the Android capture pipeline.
 - Start with a narrow graphics path and explicit unsupported-feature errors; expand only after a working vertical slice.
 
-### 4. OpenVR adapter
+#### OpenVR adapter
 
 - Implement the subset of OpenVR interfaces required by the targeted games.
 - Map virtual devices, poses, input actions, compositor submissions and haptics onto the common session service.
 - Do not use a SteamVR driver or remote SteamVR installation as a dependency.
 
-### 5. Oculus PC API adapter
+#### Oculus PC API adapter
 
 - Implement a compatibility shim for the required Oculus PC API calls on top of the same session service.
 - Prioritize the API surface used by selected games; document unsupported calls.
