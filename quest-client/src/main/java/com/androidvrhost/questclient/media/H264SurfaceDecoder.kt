@@ -35,7 +35,8 @@ class H264SurfaceDecoder(
         require(frame.width == width && frame.height == height) {
             "Video dimensions changed; recreate the decoder for ${frame.width}x${frame.height}"
         }
-        val flags = if (frame.codecConfig) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0
+        val flags = (if (frame.codecConfig) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0) or
+            (if (frame.keyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
         return queueAccessUnit(frame.bytes, frame.presentationTimeNs / 1000L, flags)
     }
 
