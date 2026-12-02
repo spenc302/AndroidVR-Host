@@ -67,6 +67,35 @@ if(ANDROIDVR_ENABLE_OPENVR)
     target_link_libraries(androidvr_openvr_capture
         PUBLIC androidvr_avrm androidvr_media_foundation "${ANDROIDVR_OPENVR_LIBRARY}" d3d11 dxgi)
 
+
+    add_library(androidvr_openvr_driver SHARED
+        openvr-driver/AndroidVRDriver.cpp
+    )
+    target_include_directories(androidvr_openvr_driver PRIVATE
+        include "${ANDROIDVR_OPENVR_INCLUDE_DIR}")
+    target_compile_features(androidvr_openvr_driver PRIVATE cxx_std_17)
+    target_compile_definitions(androidvr_openvr_driver PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(androidvr_openvr_driver PRIVATE
+        androidvr_avrm androidvr_tracking androidvr_media_foundation d3d11 dxgi)
+    set(_androidvr_driver_output "${CMAKE_BINARY_DIR}/steamvr-driver/androidvr/bin/win64")
+    set_target_properties(androidvr_openvr_driver PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "driver_androidvr"
+        RUNTIME_OUTPUT_DIRECTORY "${_androidvr_driver_output}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${_androidvr_driver_output}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${_androidvr_driver_output}"
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${_androidvr_driver_output}"
+        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${_androidvr_driver_output}"
+    )
+    add_custom_command(TARGET androidvr_openvr_driver POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/openvr-driver/driver.vrdrivermanifest"
+            "${CMAKE_BINARY_DIR}/steamvr-driver/androidvr/driver.vrdrivermanifest"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/openvr-driver/resources"
+            "${CMAKE_BINARY_DIR}/steamvr-driver/androidvr/resources"
+    )
+
     add_executable(androidvr_openvr_host src/openvr_main.cpp)
     target_compile_features(androidvr_openvr_host PRIVATE cxx_std_17)
     target_compile_definitions(androidvr_openvr_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
