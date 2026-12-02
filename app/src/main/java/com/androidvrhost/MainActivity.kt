@@ -289,6 +289,9 @@ class MainActivity : Activity() {
                                     runOnUiThread {
                                         if (disconnected) {
                                             usbTunnelClient = null
+                                            cachedUsbCodecConfig?.let { config ->
+                                                mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
+                                            }
                                             if (session.transport == TransportKind.USB) {
                                                 session = session.copy(state = SessionState.State.DISCONNECTED)
                                             }
@@ -452,6 +455,9 @@ class MainActivity : Activity() {
         usbTunnelRunning = false
         usbTunnelClient?.close()
         usbTunnelClient = null
+        cachedUsbCodecConfig?.let { config ->
+            mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
+        }
         if (session.transport == TransportKind.USB) {
             session = session.copy(state = SessionState.State.DISCONNECTED)
         }
