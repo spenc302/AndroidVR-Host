@@ -234,7 +234,7 @@ private:
     TrackingState& state_;
     bool left_ = false;
     std::uint32_t objectId_ = vr::k_unTrackedDeviceIndexInvalid;
-    bool active_ = false;
+    std::atomic<bool> active_{false};
     vr::VRInputComponentHandle_t trigger_ = 0, grip_ = 0, stick_ = 0;
     vr::VRInputComponentHandle_t triggerClick_ = 0, gripClick_ = 0;
     vr::VRInputComponentHandle_t primary_ = 0, secondary_ = 0, menu_ = 0, stickClick_ = 0;
@@ -275,7 +275,7 @@ public:
     void requestKeyFrame() { encoder_.requestKeyFrame(); }
 
     void Present(const vr::PresentInfo_t* info, std::uint32_t size) override {
-        if (!active_ || !info || size < sizeof(vr::PresentInfo_t) ||
+        if (!active_.load() || workerFailed_.load() || !info || size < sizeof(vr::PresentInfo_t) ||
             !info->backbufferTextureHandle || stopping_.load()) return;
         HANDLE duplicate = nullptr;
         if (!DuplicateHandle(GetCurrentProcess(),
@@ -298,7 +298,7 @@ public:
         std::unique_lock<std::mutex> lock(queueMutex_);
         const auto target = lastSubmitted_;
         processedCondition_.wait_for(lock, std::chrono::milliseconds(40), [&] {
-            return stopping_.load() || processed_ >= target;
+            return stopping_.load() || workerFailed_.load() || processed_ >= target;
         });
     }
 
@@ -308,7 +308,7 @@ public:
         *seconds = static_cast<float>(std::chrono::duration<double>(
             std::chrono::steady_clock::now() - lastVsync_).count());
         *counter = lastSubmitted_;
-        return lastSubmitted_ != 0;
+        return lastSubmitted_ != 0 && !workerFailed_.load();
     }
 
     void shutdown() {
@@ -345,7 +345,7 @@ private:
                 static_cast<UINT>(sizeof(fallback) / sizeof(fallback[0])),
                 D3D11_SDK_VERSION, &device_, &selected, &context_);
         }
-        if (FAILED(hr)) return;
+        if (FAILED(hr)) { workerFailed_.store(true); processedCondition_.notify_all(); return; }
 
         bool encoderReady = false;
         bool wasConnected = false;
@@ -425,6 +425,7 @@ private:
                 std::memcpy(raw.pixels.data() + static_cast<std::size_t>(row) * rowBytes,
                     pixels + static_cast<std::size_t>(row) * mapped.RowPitch, rowBytes);
             context_->Unmap(staging_.Get(), 0);
+            markProcessed(item.frameId);
 
             if (!encoderReady) {
                 std::string error;
@@ -437,7 +438,6 @@ private:
                     for (const auto& packet : packets) client_.sendFrame(packet.view());
                 }
             }
-            markProcessed(item.frameId);
         }
         if (encoderReady) encoder_.shutdown();
     }
@@ -453,6 +453,7 @@ private:
     AvrmClient& client_;
     const DriverConfig config_;
     std::atomic<bool> stopping_{false};
+    std::atomic<bool> workerFailed_{false};
     std::mutex queueMutex_;
     std::condition_variable queueCondition_;
     std::condition_variable processedCondition_;
@@ -473,6 +474,7 @@ private:
 class DriverProvider final : public vr::IServerTrackedDeviceProvider {
 public:
     vr::EVRInitError Init(vr::IVRDriverContext* context) override {
+        stopping_.store(false);
         VR_INIT_SERVER_DRIVER_CONTEXT(context);
         char configuredAddress[256]{};
         if (vr::VRSettings()) {
