@@ -4,11 +4,14 @@ import android.app.Activity
 import android.os.Bundle
 import android.graphics.Typeface
 import android.view.ViewGroup
+import android.view.SurfaceView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.androidvrhost.questclient.media.H264SurfaceDecoder
+import com.androidvrhost.questclient.media.MediaTcpClient
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -21,9 +24,13 @@ import java.util.concurrent.Executors
 class QuestClientActivity : Activity() {
     private lateinit var addressInput: EditText
     private lateinit var statusView: TextView
+    private lateinit var mediaSurfaceView: SurfaceView
     @Volatile private var socket: Socket? = null
     @Volatile private var connected = false
+    @Volatile private var mediaRunning = false
+    @Volatile private var mediaClient: MediaTcpClient? = null
     private val executor = Executors.newSingleThreadExecutor()
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +51,7 @@ class QuestClientActivity : Activity() {
         }
 
         page.addView(label("AndroidVR Client", 26f, true))
-        page.addView(label("Quest companion · control-channel prototype", 14f).apply {
+        page.addView(label("Quest companion · control and video receiver prototype", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
@@ -67,6 +74,17 @@ class QuestClientActivity : Activity() {
             setOnClickListener { connectToHost() }
         })
         page.addView(Button(this).apply {
+            text = "Connect video receiver"
+            setOnClickListener { connectMediaReceiver() }
+        })
+        page.addView(label("Packed stereo video preview", 16f, true).apply {
+            setPadding(0, 20, 0, 8)
+        })
+        mediaSurfaceView = SurfaceView(this)
+        page.addView(mediaSurfaceView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 480
+        ))
+        page.addView(Button(this).apply {
             text = "Probe Quest OpenXR Runtime"
             setOnClickListener {
                 setStatus("Checking OpenXR loader and runtime…")
@@ -85,7 +103,8 @@ class QuestClientActivity : Activity() {
             setOnClickListener { disconnect() }
         })
         page.addView(label(
-            "Protocol: TCP · Port: 47777\nHandshake: protocol v1.0\nOpenXR loader probe: v0.3 · Stereo rendering/tracking: pending",
+            "Control: TCP 47777 · Media: TCP 47778\n" +
+                "OpenXR runtime probe: available · immersive stereo presentation and tracking: pending",
             14f
         ).apply {
             setTextColor(0xFFB8C4D3.toInt())
@@ -101,7 +120,7 @@ class QuestClientActivity : Activity() {
             return
         }
         if (connected) return
-        setStatus("Connecting to $host:47777…")
+        setStatus("Connecting to $host:$PORT…")
         executor.execute {
             try {
                 val connection = Socket()
@@ -122,7 +141,7 @@ class QuestClientActivity : Activity() {
                     .put("protocol_minor", 0)
                     .put("client_name", "Meta Quest Client")
                     .put("capabilities", org.json.JSONArray()
-                        .put("pose_6dof").put("touch_input").put("haptics")))
+                        .put("pose_6dof").put("touch_input").put("haptics").put("h264_side_by_side")))
 
                 val readyLine = input.readLine() ?: error("Host did not confirm session")
                 val ready = JSONObject(readyLine)
@@ -151,6 +170,48 @@ class QuestClientActivity : Activity() {
         }
     }
 
+    private fun connectMediaReceiver() {
+        val host = addressInput.text.toString().trim()
+        if (host.isBlank()) {
+            setStatus("Enter the phone's local IP address first.")
+            return
+        }
+        if (mediaRunning) return
+        val surface = mediaSurfaceView.holder.surface
+        if (!surface.isValid) {
+            setStatus("Video preview surface is not ready yet.")
+            return
+        }
+        val client = MediaTcpClient()
+        mediaClient = client
+        mediaRunning = true
+        setStatus("Connecting to media stream at $host:$MEDIA_PORT…")
+        mediaExecutor.execute {
+            var decoder: H264SurfaceDecoder? = null
+            try {
+                client.readLoop(host, MEDIA_PORT) { frame ->
+                    val active = decoder ?: H264SurfaceDecoder(
+                        frame.width, frame.height, mediaSurfaceView.holder.surface
+                    ).also {
+                        it.start()
+                        decoder = it
+                    }
+                    if (!active.queueAccessUnit(frame)) {
+                        Thread.sleep(2)
+                        active.queueAccessUnit(frame)
+                    }
+                    active.renderAvailable()
+                }
+            } catch (e: Exception) {
+                if (mediaRunning) setStatus("Media receiver stopped: ${e.message ?: "connection error"}")
+            } finally {
+                decoder?.stop()
+                mediaRunning = false
+                if (mediaClient === client) mediaClient = null
+            }
+        }
+    }
+
     private fun send(output: BufferedWriter, message: JSONObject) {
         output.write(message.toString())
         output.newLine()
@@ -161,6 +222,9 @@ class QuestClientActivity : Activity() {
         connected = false
         try { socket?.close() } catch (_: Exception) {}
         socket = null
+        mediaRunning = false
+        mediaClient?.close()
+        mediaClient = null
         setStatus("Disconnected.")
     }
 
@@ -171,8 +235,12 @@ class QuestClientActivity : Activity() {
     override fun onDestroy() {
         disconnect()
         executor.shutdownNow()
+        mediaExecutor.shutdownNow()
         super.onDestroy()
     }
 
-    companion object { private const val PORT = 47777 }
+    companion object {
+        private const val PORT = 47777
+        private const val MEDIA_PORT = 47778
+    }
 }
