@@ -55,8 +55,10 @@ vr::DriverPose_t toDriverPose(const TrackedPose& source) {
     vr::DriverPose_t pose{};
     pose.qWorldFromDriverRotation.w = 1.0;
     pose.qDriverFromHeadRotation.w = 1.0;
-    pose.qRotation = {source.orientation[3], source.orientation[0],
-                      source.orientation[1], source.orientation[2]};
+    pose.qRotation.w = source.orientation[3];
+    pose.qRotation.x = source.orientation[0];
+    pose.qRotation.y = source.orientation[1];
+    pose.qRotation.z = source.orientation[2];
     for (int i = 0; i < 3; ++i) pose.vecPosition[i] = source.position[i];
     pose.poseIsValid = source.valid;
     pose.result = source.valid ? vr::TrackingResult_Running_OK
@@ -91,11 +93,8 @@ public:
     }
     vr::DistortionCoordinates_t ComputeDistortion(vr::EVREye, float u, float v) override {
         vr::DistortionCoordinates_t result{};
-        for (int channel = 0; channel < 3; ++channel) {
-            result.rfRed[channel] = channel == 0 ? u : v;
-            result.rfGreen[channel] = channel == 0 ? u : v;
-            result.rfBlue[channel] = channel == 0 ? u : v;
-        }
+        result.rfRed[0] = result.rfGreen[0] = result.rfBlue[0] = u;
+        result.rfRed[1] = result.rfGreen[1] = result.rfBlue[1] = v;
         return result;
     }
     bool ComputeInverseDistortion(vr::HmdVector2_t*, vr::EVREye,
@@ -118,8 +117,6 @@ public:
         properties->SetFloatProperty(container, vr::Prop_UserIpdMeters_Float, 0.064f);
         properties->SetFloatProperty(container, vr::Prop_DisplayFrequency_Float, static_cast<float>(kFps));
         properties->SetFloatProperty(container, vr::Prop_SecondsFromVsyncToPhotons_Float, 0.015f);
-        properties->SetStringProperty(container, vr::Prop_InputProfilePath_String,
-            "{androidvr}/resources/input/androidvr_hmd_profile.json");
         active_ = true;
         return vr::VRInitError_None;
     }
