@@ -35,7 +35,13 @@ public:
                 std::string* error = nullptr);
     void requestKeyFrame();
     void shutdown();
-    bool initialized() const noexcept { return transform_ != nullptr; }
+    bool initialized() const noexcept {
+#ifdef _WIN32
+        return transform_ != nullptr;
+#else
+        return false;
+#endif
+    }
 
 private:
 #ifdef _WIN32
