@@ -494,6 +494,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     jmethodID trackingCallback = env->GetMethodID(activityClass, "onNativeTrackingSample", "(Ljava/lang/String;)V");
 
     auto finish = [&]() {
+        gRunning = false;
         { std::lock_guard<std::mutex> hapticLock(gHapticMutex); gPendingHaptics.clear(); }
         if (stoppedCallback) env->CallVoidMethod(activity, stoppedCallback);
         if (env->ExceptionCheck()) env->ExceptionClear();
