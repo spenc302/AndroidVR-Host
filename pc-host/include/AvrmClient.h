@@ -63,12 +63,13 @@ private:
     void readTrackingLoop();
 
     mutable std::mutex mutex_;
-    AvrmSocket socket_ =
+    std::atomic<AvrmSocket> socket_{
 #ifdef _WIN32
-        INVALID_SOCKET;
+        INVALID_SOCKET
 #else
-        -1;
+        -1
 #endif
+    };
     std::atomic<std::uint64_t> sequence_{0};
     bool winsockStarted_ = false;
     std::atomic<bool> running_{false};
