@@ -46,3 +46,18 @@ Use a four-timestamp request/response exchange to estimate clock offset and roun
 ## Quest implementation dependency
 
 A regular Android Activity cannot provide immersive stereo presentation or OpenXR hand-joint data. The Quest companion must become a native OpenXR-capable client using the Quest runtime, swapchains and hand-tracking extension support. The current companion remains a control-channel prototype.
+
+
+## Current Wi-Fi media transport framing
+
+The implementation uses a dedicated TCP socket on port 47778. The fixed 20-byte envelope is big-endian:
+- magic `AVRM` (4 bytes)
+- protocol version (1 byte; currently 1)
+- channel (1 byte; 2 = video)
+- flags (2 bytes; bit 0 = keyframe, bit 1 = codec configuration)
+- payload length (4 bytes; maximum 8 MiB)
+- transport sequence (8 bytes)
+
+The video payload begins with 28 bytes of metadata: frame ID (8), presentation timestamp in nanoseconds (8), encoded frame width and height (4 each), eye layout (1; 2 = packed side-by-side), codec (1; 1 = H.264), reserved (2), followed by one complete H.264 access unit. The receiver validates magic, version, channel, dimensions, layout, codec and payload length before delivering the access unit.
+
+The TCP media classes are source-level and not yet connected to the encoder/decoder automatically. TCP is used as the initial correctness-first transport; latency optimization and a USB media backend remain future work.
