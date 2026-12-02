@@ -25,20 +25,32 @@ class UsbTunnelClient(
         socket = connection
         connection.tcpNoDelay = true
         connection.keepAlive = true
-        connection.connect(InetSocketAddress(host, port), 5_000)
-        val input = DataInputStream(BufferedInputStream(connection.getInputStream()))
-        val magic = input.readInt()
-        require(magic == TUNNEL_MAGIC) { "Quest USB tunnel handshake magic mismatch" }
-        require(input.readUnsignedByte() == VERSION) { "Unsupported USB tunnel version" }
-        require(input.readUnsignedByte() == CHANNEL_READY) { "Quest did not send USB ready message" }
-        input.readUnsignedShort()
-        val length = input.readInt()
-        require(length in 1..128) { "Invalid USB tunnel handshake length" }
-        val ready = ByteArray(length)
-        input.readFully(ready)
-        require(ready.toString(Charsets.UTF_8) == READY_TEXT) { "Unexpected Quest USB tunnel handshake" }
-
-        output = DataOutputStream(BufferedOutputStream(connection.getOutputStream()))
+        val input: DataInputStream
+        try {
+            connection.connect(InetSocketAddress(host, port), 5_000)
+            input = DataInputStream(BufferedInputStream(connection.getInputStream()))
+        } catch (error: Exception) {
+            try { connection.close() } catch (_: Exception) {}
+            if (socket === connection) socket = null
+            throw error
+        }
+        try {
+            val magic = input.readInt()
+            require(magic == TUNNEL_MAGIC) { "Quest USB tunnel handshake magic mismatch" }
+            require(input.readUnsignedByte() == VERSION) { "Unsupported USB tunnel version" }
+            require(input.readUnsignedByte() == CHANNEL_READY) { "Quest did not send USB ready message" }
+            input.readUnsignedShort()
+            val length = input.readInt()
+            require(length in 1..128) { "Invalid USB tunnel handshake length" }
+            val ready = ByteArray(length)
+            input.readFully(ready)
+            require(ready.toString(Charsets.UTF_8) == READY_TEXT) { "Unexpected Quest USB tunnel handshake" }
+            output = DataOutputStream(BufferedOutputStream(connection.getOutputStream()))
+        } catch (error: Exception) {
+            try { connection.close() } catch (_: Exception) {}
+            if (socket === connection) socket = null
+            throw error
+        }
         running = true
         reader = Thread({
             try {
@@ -71,7 +83,7 @@ class UsbTunnelClient(
     }
 
     fun sendVideo(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
-        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES) return false
+        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES - AVRM_HEADER_BYTES) return false
         val packet = java.io.ByteArrayOutputStream(VIDEO_METADATA_BYTES + frame.bytes.size)
         DataOutputStream(packet).use { data ->
             val keyFrame = (frame.flags and 1) != 0
@@ -137,6 +149,7 @@ class UsbTunnelClient(
         private const val FLAG_CODEC_CONFIG = 2
         private const val EYE_PACKED_STEREO = 2
         private const val CODEC_H264 = 1
+        private const val AVRM_HEADER_BYTES = 20
         private const val VIDEO_METADATA_BYTES = 28
         private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
         private const val READY_TEXT = "ANDROIDVR_USB_READY"
