@@ -51,7 +51,6 @@ class PcFrameIngressServer(
                                 "PC input must be packed side-by-side stereo"
                             }
                             val stream = DataOutputStream(BufferedOutputStream(accepted.getOutputStream()))
-                            output = stream
                             val ready = JSONObject()
                                 .put("type", "pc_runtime_ready")
                                 .put("protocol_major", 1)
@@ -59,6 +58,7 @@ class PcFrameIngressServer(
                                 .put("backend", backend).toString() + "\n"
                             stream.write(ready.toByteArray(Charsets.UTF_8))
                             stream.flush()
+                            output = stream
                             onStatus("PC runtime bridge connected: $backend")
                             while (running && !accepted.isClosed) {
                                 val packet = readAvrmPacket(input)
