@@ -6,6 +6,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** ADB-forwarded, bidirectional tunnel. Phone->Quest video; Quest->phone tracking. */
 class UsbTunnelServer(
@@ -20,6 +22,8 @@ class UsbTunnelServer(
     @Volatile private var output: DataOutputStream? = null
     private var worker: Thread? = null
     private val writeLock = Any()
+    private val trackingQueue = ArrayBlockingQueue<String>(4)
+    @Volatile private var writerThread: Thread? = null
 
     fun start() {
         if (running) return
@@ -38,6 +42,21 @@ class UsbTunnelServer(
                         output = stream
                         writeChannel(CHANNEL_READY, "ANDROIDVR_USB_READY".toByteArray(Charsets.UTF_8))
                         onStatus("ADB USB tunnel connected")
+                        trackingQueue.clear()
+                        val writer = Thread({
+                            while (running && client === accepted) {
+                                val sample = try {
+                                    trackingQueue.poll(100, TimeUnit.MILLISECONDS)
+                                } catch (_: InterruptedException) {
+                                    break
+                                } ?: continue
+                                if (!writeChannel(CHANNEL_TRACKING, sample.toByteArray(Charsets.UTF_8))) break
+                            }
+                        }, "AndroidVR-USB-Tracking-Writer").apply {
+                            isDaemon = true
+                            writerThread = this
+                            start()
+                        }
                         try {
                             val input = DataInputStream(BufferedInputStream(accepted.getInputStream()))
                             while (running && !accepted.isClosed) {
@@ -63,6 +82,9 @@ class UsbTunnelServer(
                             try { accepted.close() } catch (_: Exception) {}
                             if (client === accepted) client = null
                             if (output === stream) output = null
+                            writer.interrupt()
+                            if (writerThread === writer) writerThread = null
+                            trackingQueue.clear()
                         }
                     }
                 }
@@ -75,8 +97,14 @@ class UsbTunnelServer(
         }, "AndroidVR-Quest-USB-Tunnel").apply { isDaemon = true; start() }
     }
 
-    fun sendTracking(json: String): Boolean =
-        writeChannel(CHANNEL_TRACKING, json.toByteArray(Charsets.UTF_8))
+    fun sendTracking(json: String): Boolean {
+        if (client == null || json.length > MAX_TRACKING_CHARS) return false
+        if (!trackingQueue.offer(json)) {
+            trackingQueue.poll()
+            return trackingQueue.offer(json)
+        }
+        return true
+    }
 
     private fun writeChannel(channel: Int, payload: ByteArray): Boolean {
         if (payload.size > MAX_PACKET_BYTES) return false
@@ -102,6 +130,8 @@ class UsbTunnelServer(
         running = false
         try { client?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
+        writerThread?.interrupt()
+        trackingQueue.clear()
         worker?.interrupt()
         worker = null
     }
@@ -114,5 +144,6 @@ class UsbTunnelServer(
         private const val CHANNEL_VIDEO = 2
         private const val CHANNEL_TRACKING = 3
         private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
+        private const val MAX_TRACKING_CHARS = 32 * 1024
     }
 }
