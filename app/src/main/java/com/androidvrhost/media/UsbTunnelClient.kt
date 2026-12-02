@@ -107,7 +107,8 @@ class UsbTunnelClient(
     }
 
     fun sendVideo(frame: EncodedAccessUnit, width: Int, height: Int, frameId: Long): Boolean {
-        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES - AVRM_HEADER_BYTES) return false
+        if (frame.bytes.isEmpty() || frame.bytes.size > MAX_PACKET_BYTES - VIDEO_METADATA_BYTES - AVRM_HEADER_BYTES ||
+            width <= 0 || height <= 0 || width % 2 != 0) return false
         val packet = java.io.ByteArrayOutputStream(VIDEO_METADATA_BYTES + frame.bytes.size)
         DataOutputStream(packet).use { data ->
             val keyFrame = (frame.flags and 1) != 0
