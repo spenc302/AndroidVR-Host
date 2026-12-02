@@ -50,6 +50,7 @@ class QuestClientActivity : Activity() {
     @Volatile private var xrDecoderWidth = 0
     @Volatile private var xrDecoderHeight = 0
     @Volatile private var usbTunnelConnected = false
+    @Volatile private var lastUsbVideoAtMs = 0L
     @Volatile private var openXrSessionActive = false
     private var usbTunnelServer: UsbTunnelServer? = null
     private val xrFrameAvailable = AtomicBoolean(false)
@@ -67,7 +68,7 @@ class QuestClientActivity : Activity() {
             onStatus = { message ->
                 val wasConnected = usbTunnelConnected
                 usbTunnelConnected = message.startsWith("ADB USB tunnel connected")
-                if (!wasConnected && usbTunnelConnected && mediaRunning) {
+                if (!wasConnected && usbTunnelConnected && mediaRunning && !openXrSessionActive) {
                     mediaGeneration.incrementAndGet()
                     mediaRunning = false
                     mediaClient?.close()
@@ -369,7 +370,7 @@ class QuestClientActivity : Activity() {
         val surface = Surface(texture)
         xrSurfaceTexture = texture
         xrVideoSurface = surface
-        if (!usbTunnelConnected) startOpenXrMediaReceiver(surface)
+        startOpenXrMediaReceiver(surface)
         return surface
     }
 
@@ -387,10 +388,13 @@ class QuestClientActivity : Activity() {
                 var decoderHeight = xrDecoderHeight
                 try {
                     client.readLoop(host, MEDIA_PORT) { frame ->
-                        xrVideoPackedStereo = frame.packedStereo
-                        xrVideoWidth = frame.width
-                        xrVideoHeight = frame.height
                         synchronized(this@QuestClientActivity) {
+                            val usbVideoFresh = usbTunnelConnected &&
+                                SystemClock.elapsedRealtime() - lastUsbVideoAtMs < USB_VIDEO_FAILOVER_MS
+                            if (usbVideoFresh) return@synchronized
+                            xrVideoPackedStereo = frame.packedStereo
+                            xrVideoWidth = frame.width
+                            xrVideoHeight = frame.height
                             if (decoder == null || decoderWidth != frame.width || decoderHeight != frame.height) {
                                 decoder?.stop()
                                 val replacement = H264SurfaceDecoder(frame.width, frame.height, surface)
@@ -418,11 +422,15 @@ class QuestClientActivity : Activity() {
                     }
                 } finally {
                     synchronized(this@QuestClientActivity) {
-                        decoder?.stop()
-                        if (xrDecoder === decoder) {
-                            xrDecoder = null
-                            xrDecoderWidth = 0
-                            xrDecoderHeight = 0
+                        val usbVideoFresh = usbTunnelConnected &&
+                            SystemClock.elapsedRealtime() - lastUsbVideoAtMs < USB_VIDEO_FAILOVER_MS
+                        if (!usbVideoFresh) {
+                            decoder?.stop()
+                            if (xrDecoder === decoder) {
+                                xrDecoder = null
+                                xrDecoderWidth = 0
+                                xrDecoderHeight = 0
+                            }
                         }
                     }
                     if (mediaClient === client) mediaClient = null
@@ -512,6 +520,7 @@ class QuestClientActivity : Activity() {
     private fun handleUsbVideoPacket(packet: ByteArray) {
         try {
             val frame = MediaTcpClient.decodePacket(packet)
+            lastUsbVideoAtMs = SystemClock.elapsedRealtime()
             xrVideoPackedStereo = frame.packedStereo
             xrVideoWidth = frame.width
             xrVideoHeight = frame.height
