@@ -368,11 +368,21 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
     appendVector(out, head.pose.position);
     out << ",\"orientation\":";
     appendQuaternion(out, head.pose.orientation);
-    out << "},\"view_configuration\":{\"view_count\":" << locatedViews.size()
+    std::vector<const XrView*> validViews;
+    for (const auto& view : locatedViews) {
+        const auto& fov = view.fov;
+        if (std::isfinite(fov.angleLeft) && std::isfinite(fov.angleRight) &&
+            std::isfinite(fov.angleUp) && std::isfinite(fov.angleDown) &&
+            fov.angleLeft < 0.0f && fov.angleRight > 0.0f &&
+            fov.angleUp > 0.0f && fov.angleDown < 0.0f) {
+            validViews.push_back(&view);
+        }
+    }
+    out << "},\"view_configuration\":{\"view_count\":" << validViews.size()
         << ",\"views\":[";
-    for (size_t viewIndex = 0; viewIndex < locatedViews.size(); ++viewIndex) {
+    for (size_t viewIndex = 0; viewIndex < validViews.size(); ++viewIndex) {
         if (viewIndex) out << ",";
-        const auto& view = locatedViews[viewIndex];
+        const auto& view = *validViews[viewIndex];
         out << "{\"fov\":{\"left\":" << finiteOrZero(view.fov.angleLeft)
             << ",\"right\":" << finiteOrZero(view.fov.angleRight)
             << ",\"up\":" << finiteOrZero(view.fov.angleUp)
