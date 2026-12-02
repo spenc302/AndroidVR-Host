@@ -188,10 +188,10 @@ bool AvrmClient::sendAll(const std::uint8_t* bytes, std::size_t length) {
     std::size_t sent = 0;
     while (sent < length) {
 #ifdef _WIN32
-        const int result = ::send(socket_, reinterpret_cast<const char*>(bytes + sent),
+        const int result = ::send(socket_.load(), reinterpret_cast<const char*>(bytes + sent),
                                   static_cast<int>(length - sent), 0);
 #else
-        const auto result = ::send(socket_, bytes + sent, length - sent, MSG_NOSIGNAL);
+        const auto result = ::send(socket_.load(), bytes + sent, length - sent, MSG_NOSIGNAL);
 #endif
         if (result <= 0) return false;
         sent += static_cast<std::size_t>(result);
@@ -204,9 +204,9 @@ bool AvrmClient::receiveLine(std::string& line) {
     char value = 0;
     while (line.size() <= 4096) {
 #ifdef _WIN32
-        const int count = ::recv(socket_, &value, 1, 0);
+        const int count = ::recv(socket_.load(), &value, 1, 0);
 #else
-        const auto count = ::recv(socket_, &value, 1, 0);
+        const auto count = ::recv(socket_.load(), &value, 1, 0);
 #endif
         if (count <= 0) return false;
         if (value == '\n') return true;
@@ -219,10 +219,10 @@ bool AvrmClient::receiveExact(std::uint8_t* bytes, std::size_t length) {
     std::size_t received = 0;
     while (received < length && running_) {
 #ifdef _WIN32
-        const int count = ::recv(socket_, reinterpret_cast<char*>(bytes + received),
+        const int count = ::recv(socket_.load(), reinterpret_cast<char*>(bytes + received),
                                  static_cast<int>(length - received), 0);
 #else
-        const auto count = ::recv(socket_, bytes + received, length - received, 0);
+        const auto count = ::recv(socket_.load(), bytes + received, length - received, 0);
 #endif
         if (count <= 0) return false;
         received += static_cast<std::size_t>(count);
@@ -256,16 +256,12 @@ void AvrmClient::readTrackingLoop() {
 
 void AvrmClient::close() {
     running_ = false;
-    AvrmSocket oldSocket;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        oldSocket = socket_;
 #ifdef _WIN32
-        socket_ = INVALID_SOCKET;
+    const AvrmSocket invalidSocket = INVALID_SOCKET;
 #else
-        socket_ = -1;
+    const AvrmSocket invalidSocket = -1;
 #endif
-    }
+    const AvrmSocket oldSocket = socket_.exchange(invalidSocket);
     closeSocket(oldSocket);
     if (readerThread_.joinable() &&
         readerThread_.get_id() != std::this_thread::get_id()) {
@@ -282,9 +278,9 @@ void AvrmClient::close() {
 bool AvrmClient::connected() const {
     std::lock_guard<std::mutex> lock(mutex_);
 #ifdef _WIN32
-    return running_ && socket_ != INVALID_SOCKET;
+    return running_ && socket_.load() != INVALID_SOCKET;
 #else
-    return running_ && socket_ >= 0;
+    return running_ && socket_.load() >= 0;
 #endif
 }
 
