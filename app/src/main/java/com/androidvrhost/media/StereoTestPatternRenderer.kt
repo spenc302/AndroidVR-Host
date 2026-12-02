@@ -92,6 +92,7 @@ class StereoTestPatternRenderer(
                 val elapsed = (System.nanoTime() - startNs) / 1_000_000_000f
                 GLES20.glUniform1f(timeLocation, elapsed)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+                EGLExt.eglPresentationTimeANDROID(display, eglSurface, System.nanoTime())
                 check(EGL14.eglSwapBuffers(display, eglSurface)) { "Encoder surface swap failed" }
                 try { Thread.sleep(16) } catch (_: InterruptedException) {
                     if (!running) break
