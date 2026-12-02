@@ -5,12 +5,14 @@ plugins {
 android {
     namespace = "com.androidvrhost.questclient"
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
     defaultConfig {
         applicationId = "com.androidvrhost.questclient"
         minSdk = 29
         targetSdk = 32
         versionCode = 5
         versionName = "0.5.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-Wall", "-Wextra") }
         }
