@@ -1,14 +1,17 @@
 {
   "jsonid": "input_profile",
-  "controller_type": "androidvr_controller",
+  "controller_type": "oculus_touch",
   "device_class": "TrackedDeviceClass_Controller",
   "resource_root": "{androidvr}/resources",
   "input_source": {
     "/input/trigger": {"type": "trigger"},
     "/input/grip": {"type": "trigger"},
     "/input/thumbstick": {"type": "joystick"},
+    "/input/x": {"type": "button"},
+    "/input/y": {"type": "button"},
     "/input/a": {"type": "button"},
     "/input/b": {"type": "button"},
+    "/input/menu": {"type": "button"},
     "/input/system": {"type": "button"}
   }
 }
