@@ -7,7 +7,7 @@ The RedMagic 8S Pro+ is the compute host. Quest is the stereo display, tracking 
 ## Product architecture
 
 - **Phone execution:** Launch installed Android apps directly through the native app library. Android-native apps do not require Winlator. Windows PCVR compatibility is optional and separate, with substantial per-game/API/driver/GPU constraints.
-- **Shared XR service:** An app-private Android Binder/AIDL service is the control-plane foundation for one phone-side session. View configuration, predicted timing, actions, haptics and eye-frame submission remain to be implemented.
+- **Shared XR service:** An app-private Android Binder/AIDL service is the control-plane foundation for one phone-side session. View configuration, predicted timing, action-state mapping and eye-frame submission remain to be implemented; the haptic return path is in place.
 - **API adapters:** OpenXR is the first planned end-to-end adapter; OpenVR and Oculus PC API compatibility remain later targets. A shared service alone does not make ordinary Android apps VR-capable.
 - **Phone media:** Capture the application's left/right eye images and encode them with Android-native MediaCodec.
 - **Quest client:** A native Quest app decodes and presents stereo frames using Quest OpenXR, while sending head, controller and supported hand tracking back to the phone.
@@ -18,8 +18,9 @@ The RedMagic 8S Pro+ is the compute host. Quest is the stereo display, tracking 
 - Quest client: native OpenXR session, stereo swapchains, H.264 decode-to-texture, controller and hand-joint sampling.
 - Android host: Wi-Fi sockets and phone-hosted USB ADB tunnel foundations.
 - Media: Android MediaCodec encoder and synthetic packed-stereo diagnostic source.
-- Android app library: native installed-app discovery, search and launch foundation is implemented. Apps launch normally; immersive rendering still requires an XR-capable app and a compatible runtime path.
-- Runtime service: app-private Binder/AIDL control service implements application lifecycle state and latest Quest tracking sample. It is not yet an OpenXR runtime or compositor.
+- Android app library: native installed-app discovery, OpenXR immersive-category detection, search and launch are implemented. Apps launch normally; immersive rendering still requires an XR-capable app and a compatible runtime path.
+- Screen mirroring: user-consented MediaProjection capture streams mono 2D phone content to both Quest eyes; this does not synthesize stereo.
+- Runtime service: app-private Binder/AIDL control service implements lifecycle state, validated Quest tracking storage and haptic command dispatch. It is not yet an OpenXR runtime or compositor.
 - Windows compatibility: optional future integration only; Winlator is not required for the native Android app path.
 
 Source code has not been built or hardware-verified. The synthetic chart proves neither game compatibility nor end-to-end VR operation.
