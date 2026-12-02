@@ -645,8 +645,16 @@ class MainActivity : Activity() {
 
     private fun bindRuntimeSessionService() {
         if (runtimeServiceBound) return
+        val serviceIntent = Intent(this, RuntimeSessionService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (error: Exception) {
+            lastMessage = "Unable to start the phone-side runtime service: ${error.message ?: "unknown error"}"
+            return
+        }
         runtimeServiceBound = bindService(
-            Intent(this, RuntimeSessionService::class.java),
+            serviceIntent,
             runtimeServiceConnection,
             Context.BIND_AUTO_CREATE
         )
