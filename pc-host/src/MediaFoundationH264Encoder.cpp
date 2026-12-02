@@ -78,56 +78,57 @@ bool MediaFoundationH264Encoder::initialize(std::uint32_t width,
 bool MediaFoundationH264Encoder::configureTransform(
     std::uint32_t width, std::uint32_t height,
     std::uint32_t fps, std::uint32_t bitrate, std::string* error) {
-    IMFActivate** activations = nullptr;
-    UINT32 count = 0;
     const MFT_REGISTER_TYPE_INFO outputInfo{MFMediaType_Video, MFVideoFormat_H264};
-    HRESULT hr = MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER,
-        MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
-        nullptr, &outputInfo, &activations, &count);
 
-    if (FAILED(hr) || count == 0) {
-        if (activations) {
-            for (UINT32 i = 0; i < count; ++i) activations[i]->Release();
-            CoTaskMemFree(activations);
+    auto tryTransforms = [&](UINT32 flags) -> bool {
+        IMFActivate** activations = nullptr;
+        UINT32 count = 0;
+        const HRESULT enumerateResult = MFTEnumEx(
+            MFT_CATEGORY_VIDEO_ENCODER, flags, nullptr, &outputInfo,
+            &activations, &count);
+        if (FAILED(enumerateResult) || !activations || count == 0) {
+            if (activations) {
+                for (UINT32 i = 0; i < count; ++i) activations[i]->Release();
+                CoTaskMemFree(activations);
+            }
+            return false;
         }
-        activations = nullptr;
-        count = 0;
-        hr = MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER,
-            MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT | MFT_ENUM_FLAG_SORTANDFILTER,
-            nullptr, &outputInfo, &activations, &count);
-    }
-    if (FAILED(hr) || count == 0 || !activations) {
-        setError(error, "No Media Foundation H.264 encoder is available");
+
+        bool configured = false;
+        for (UINT32 i = 0; i < count && !configured; ++i) {
+            Microsoft::WRL::ComPtr<IMFTransform> candidate;
+            HRESULT hr = activations[i]->ActivateObject(IID_PPV_ARGS(&candidate));
+            Microsoft::WRL::ComPtr<IMFMediaType> output;
+            Microsoft::WRL::ComPtr<IMFMediaType> input;
+            if (SUCCEEDED(hr)) hr = MFCreateMediaType(&output);
+            if (SUCCEEDED(hr)) hr = setVideoType(
+                output.Get(), MFVideoFormat_H264, width, height, fps, bitrate);
+            if (SUCCEEDED(hr)) hr = candidate->SetOutputType(0, output.Get(), 0);
+            if (SUCCEEDED(hr)) hr = MFCreateMediaType(&input);
+            if (SUCCEEDED(hr)) hr = setVideoType(
+                input.Get(), MFVideoFormat_NV12, width, height, fps, bitrate);
+            if (SUCCEEDED(hr)) hr = candidate->SetInputType(0, input.Get(), 0);
+
+            if (SUCCEEDED(hr)) {
+                transform_ = candidate;
+                outputType_ = output;
+                configured = true;
+            }
+        }
+
+        for (UINT32 i = 0; i < count; ++i) activations[i]->Release();
+        CoTaskMemFree(activations);
+        return configured;
+    };
+
+    // Prefer hardware encoders; fall back to a local software transform.
+    if (!tryTransforms(MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER) &&
+        !tryTransforms(MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT |
+                       MFT_ENUM_FLAG_SORTANDFILTER)) {
+        setError(error, "No Media Foundation H.264 encoder accepted the requested NV12/H.264 types");
         return false;
     }
 
-    for (UINT32 i = 0; i < count && !transform_; ++i) {
-        Microsoft::WRL::ComPtr<IMFTransform> candidate;
-        if (SUCCEEDED(activations[i]->ActivateObject(IID_PPV_ARGS(&candidate))))
-            transform_ = candidate;
-    }
-    for (UINT32 i = 0; i < count; ++i) activations[i]->Release();
-    CoTaskMemFree(activations);
-    if (!transform_) {
-        setError(error, "Could not activate a Media Foundation H.264 encoder");
-        return false;
-    }
-
-    Microsoft::WRL::ComPtr<IMFMediaType> output;
-    hr = MFCreateMediaType(&output);
-    if (SUCCEEDED(hr)) hr = setVideoType(output.Get(), MFVideoFormat_H264, width, height, fps, bitrate);
-    if (SUCCEEDED(hr)) hr = transform_->SetOutputType(0, output.Get(), 0);
-
-    Microsoft::WRL::ComPtr<IMFMediaType> input;
-    if (SUCCEEDED(hr)) hr = MFCreateMediaType(&input);
-    if (SUCCEEDED(hr)) hr = setVideoType(input.Get(), MFVideoFormat_NV12, width, height, fps, bitrate);
-    if (SUCCEEDED(hr)) hr = transform_->SetInputType(0, input.Get(), 0);
-    if (FAILED(hr)) {
-        setError(error, "H.264 encoder rejected the NV12 input or H.264 output type");
-        return false;
-    }
-
-    outputType_ = output;
     transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
     transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
     return true;
@@ -271,7 +272,10 @@ bool MediaFoundationH264Encoder::drainOutput(
 
         DWORD status = 0;
         hr = transform_->ProcessOutput(0, 1, &data, &status);
-        if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT) break;
+        if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT) {
+            if (data.pEvents) data.pEvents->Release();
+            break;
+        }
         if (FAILED(hr)) {
             if (data.pEvents) data.pEvents->Release();
             setError(error, "Media Foundation H.264 output failed");
@@ -340,6 +344,7 @@ void MediaFoundationH264Encoder::shutdown() {
     if (transform_) {
         transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
         transform_->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+        transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
     }
     outputType_.Reset();
     transform_.Reset();
