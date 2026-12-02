@@ -212,11 +212,16 @@ int connectTracking(const std::string& host, int port) {
     return fd;
 }
 
+float finiteOrZero(float value) {
+    return std::isfinite(value) ? value : 0.0f;
+}
 void appendVector(std::ostringstream& out, const XrVector3f& p) {
-    out << "[" << p.x << "," << p.y << "," << p.z << "]";
+    out << "[" << finiteOrZero(p.x) << "," << finiteOrZero(p.y) << ","
+        << finiteOrZero(p.z) << "]";
 }
 void appendQuaternion(std::ostringstream& out, const XrQuaternionf& q) {
-    out << "[" << q.x << "," << q.y << "," << q.z << "," << q.w << "]";
+    out << "[" << finiteOrZero(q.x) << "," << finiteOrZero(q.y) << ","
+        << finiteOrZero(q.z) << "," << finiteOrZero(q.w) << "]";
 }
 
 XrPath makePath(XrInstance instance, const char* value) {
@@ -363,22 +368,24 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
         const bool active = XR_SUCCEEDED(result) && locations.isActive;
         out << "{\"active\":" << (active ? "true" : "false");
         if (active) {
-            const int selected[] = {XR_HAND_JOINT_WRIST_EXT, XR_HAND_JOINT_THUMB_TIP_EXT,
-                XR_HAND_JOINT_INDEX_TIP_EXT, XR_HAND_JOINT_MIDDLE_TIP_EXT,
-                XR_HAND_JOINT_RING_TIP_EXT, XR_HAND_JOINT_LITTLE_TIP_EXT};
-            const char* jointNames[] = {"wrist","thumb_tip","index_tip",
-                "middle_tip","ring_tip","little_tip"};
-            out << ",\"joints\":{";
-            for (int j = 0; j < 6; ++j) {
-                if (j) out << ",";
-                const auto& joint = joints[static_cast<size_t>(selected[j])];
-                const bool valid = (joint.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
-                out << "\"" << jointNames[j] << "\":{\"valid\":"
-                    << (valid ? "true" : "false") << ",\"position\":";
+            out << ",\"joints\":[";
+            for (size_t jointIndex = 0; jointIndex < joints.size(); ++jointIndex) {
+                if (jointIndex) out << ",";
+                const auto& joint = joints[jointIndex];
+                const bool positionValid =
+                    (joint.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+                const bool orientationValid =
+                    (joint.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0;
+                out << "{\"id\":" << jointIndex
+                    << ",\"position_valid\":" << (positionValid ? "true" : "false")
+                    << ",\"orientation_valid\":" << (orientationValid ? "true" : "false")
+                    << ",\"position\":";
                 appendVector(out, joint.pose.position);
-                out << "}";
+                out << ",\"orientation\":";
+                appendQuaternion(out, joint.pose.orientation);
+                out << ",\"radius\":" << finiteOrZero(joint.radius) << "}";
             }
-            out << "}";
+            out << "]";
         }
         out << "}";
     }
