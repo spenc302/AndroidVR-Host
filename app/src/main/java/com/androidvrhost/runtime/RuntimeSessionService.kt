@@ -245,9 +245,11 @@ class RuntimeSessionService : Service() {
         val views = sample.optJSONObject("view_configuration")?.optJSONArray("views")
         if (views != null) {
             for (index in 0 until views.length()) {
-                val viewPose = views.optJSONObject(index)?.optJSONObject("pose") ?: continue
                 val view = views.optJSONObject(index) ?: continue
-                transformPose(viewPose, origin, inverse, "pose_valid", "pose_valid")
+                val viewPose = view.optJSONObject("pose") ?: continue
+                if (view.optBoolean("pose_valid", false)) {
+                    transformPose(viewPose, origin, inverse)
+                }
             }
         }
         sample.optJSONObject("coordinate_space")?.put("name", "local_recentered")
