@@ -4,13 +4,13 @@ plugins {
 }
 android {
     namespace = "com.androidvrhost"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.androidvrhost"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
@@ -18,4 +18,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("com.flyfishxu:kadb-android:2.1.5")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
