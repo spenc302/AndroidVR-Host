@@ -611,7 +611,6 @@ class MainActivity : Activity() {
     }
 
     private fun startSelectedTransport() {
-        ensureRuntimeIpcServer()
         if (transportSpinner.selectedItemPosition == 0) {
             if (wifiServer?.isRunning == true && session.state != SessionState.State.ERROR) {
                 lastMessage = "Wi-Fi listener is already running."
