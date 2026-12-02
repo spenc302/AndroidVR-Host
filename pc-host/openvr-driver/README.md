@@ -1,10 +1,10 @@
 # AndroidVR SteamVR driver
 
-This directory contains the SteamVR driver package metadata for the virtual AndroidVR headset. The manifest is groundwork only; the native driver DLL is not implemented yet.
+This directory contains the SteamVR driver package metadata and initial native source for the virtual AndroidVR headset. The source has not been built or validated.
 
 ## Required runtime architecture
 
-The driver must register:
+The driver source registers:
 - a virtual HMD device that reports the Quest display geometry and receives head pose;
 - left and right controller devices that receive Quest controller poses and inputs;
 - a virtual display redirect device implementing IVRVirtualDisplay so SteamVR can deliver the final composited backbuffer for wireless transport.
@@ -26,15 +26,13 @@ https://github.com/alvr-org/ALVR/wiki/How-ALVR-works
 - OpenXR games can use it when SteamVR is selected as the active OpenXR runtime.
 - Native Oculus PC runtime applications require a separate supported device/runtime integration; the Oculus mirror readback helper alone does not create a virtual Oculus headset.
 
-## Not yet implemented
+## Not yet implemented or validated
 
-- IServerTrackedDeviceProvider and HmdDriverFactory exports.
-- HMD and controller ITrackedDeviceServerDriver implementations.
-- IVRDisplayComponent HMD properties and display geometry.
-- IVRVirtualDisplay implementation and shared-texture synchronization.
-- Quest tracking JSON parser and coordinate conversion.
-- Driver input component creation/update and haptic return.
-- Network connection lifecycle between the driver and AndroidVR Host.
+- Native Windows build and compile fixes for the current driver source.
+- Validation of IVRVirtualDisplay shared-handle lifetime, D3D11 adapter selection and frame synchronization.
+- Accurate Quest display FOV/IPD calibration and coordinate/prediction tuning.
+- Haptic return and SteamVR skeletal hand input.
+- Input binding/default-binding validation with real SteamVR games.
 - Installer/registration and SteamVR runtime validation.
 
 Do not register this package with SteamVR until the matching driver DLL exists. The manifest is not a working driver by itself.
