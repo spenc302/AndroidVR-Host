@@ -303,8 +303,7 @@ class QuestClientActivity : Activity() {
         setStatus("Starting OpenXR immersive session…")
         executor.execute {
             try {
-                val sessionHost = if (usbTunnelConnected) "usb" else host
-                val result = OpenXrProbe.startSession(this@QuestClientActivity, sessionHost)
+                val result = OpenXrProbe.startSession(this@QuestClientActivity, host)
                 setStatus(result)
             } catch (error: Exception) {
                 setStatus("Could not start OpenXR: ${error.message ?: error.javaClass.simpleName}")
