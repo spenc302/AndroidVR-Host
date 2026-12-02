@@ -553,10 +553,11 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, 3, 0, 3)
             }
+            val iconSize = (48 * resources.displayMetrics.density).toInt()
             row.addView(ImageView(this).apply {
                 setImageDrawable(app.icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(44, 44)
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
                 setPadding(4, 4, 8, 4)
             })
             row.addView(TextView(this).apply {
