@@ -37,22 +37,17 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Establish a first real-game graphics capture path
 
 ## v0.5 — OpenXR compatibility bridge
+- [ ] Define common adapter contracts for OpenXR, OpenVR and Oculus PC API together
+- [ ] Scaffold all three API compatibility modules against the shared session service
 - [ ] Choose Monado adaptation versus a purpose-built Wine-loadable OpenXR runtime bridge
-- [ ] Implement runtime discovery/loading inside the compatibility environment
+- [ ] Implement OpenXR runtime discovery/loading inside the compatibility environment
 - [ ] Expose virtual HMD views and Quest-derived 6DoF poses
-- [ ] Implement a minimal action/controller input set
+- [ ] Implement shared controller/action/haptic mapping
 - [ ] Receive real eye swapchain images and route them to Android MediaCodec
 - [ ] Run one selected OpenXR PCVR title on the phone and present it on Quest
-
-## v0.6 — OpenVR compatibility
-- [ ] Map required OpenVR device, pose, input and compositor APIs onto the common service
-- [ ] Add haptic return
-- [ ] Validate a selected OpenVR title running on the phone
-
-## v0.7 — Oculus PC API compatibility
-- [ ] Identify the API surface required by target games
-- [ ] Implement the Oculus PC compatibility shim on the common service
-- [ ] Validate a selected title without an Oculus PC runtime or desktop PC
+- [ ] Map the first required OpenVR device, pose, input and compositor APIs onto the same service
+- [ ] Map the first required Oculus PC API calls onto the same service
+- [ ] Validate selected OpenVR and Oculus-API titles as separate compatibility milestones
 
 ## Later — performance and broad compatibility
 - [ ] GPU-sharing fast path and safe copy/readback fallback
