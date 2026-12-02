@@ -4,11 +4,11 @@ Android-first experimental PCVR host for Android phones and Meta Quest headsets.
 
 ## Current development snapshot
 
-The RedMagic phone remains the USB host and the Quest 2 remains the downstream USB device. The host app now includes an ADB-over-USB connection probe using the Kadb Kotlin library: it detects the standard ADB interface, requests Android USB permission, and performs an authenticated shell round trip after the Quest's debugging authorization is approved. This verifies the USB host/device roles and ADB path when tested on hardware; the current source has not yet been compiled or physically tested. The persistent USB control/media tunnel is still pending.
+The RedMagic phone remains the USB host and the Quest 2 remains the downstream USB device. The host app includes an ADB-over-USB connection probe using Kadb: it detects the standard ADB interface, requests Android USB permission, and performs an authenticated shell round trip after the Quest's debugging authorization is approved. The persistent USB control/media tunnel is still pending.
 
-The Wi-Fi control listener remains on TCP 47777 and the separate framed media listener remains on TCP 47778. The phone now has a source-level H.264 pipeline that connects MediaCodec encoder output to the media server and exposes an input Surface for a future stereo renderer. The Quest has a matching H.264 decoder adapter. No stereo scene is currently drawing into the encoder Surface, and the Quest decoder is not yet connected to an OpenXR swapchain, so this is not yet live PCVR streaming.
+The Wi-Fi control listener uses TCP 47777 and the separate framed media listener uses TCP 47778. The phone now has a complete source-level **stereo test-video path**: a GLES test chart draws different left/right images into the MediaCodec H.264 input Surface, the encoder feeds the media server, and the Quest companion receives and decodes the stream into an Android SurfaceView preview. This is a 2D diagnostic preview, not immersive VR. The code has not yet been compiled or tested on the phone and headset.
 
-The Quest manifest now declares Meta's hand-tracking permission and feature. The native OpenXR probe can discover and enable `XR_EXT_hand_tracking` when advertised, but a live OpenXR session and hand-joint sampling are not implemented yet.
+The Quest manifest declares Meta's hand-tracking permission and feature. The native OpenXR probe can discover and enable `XR_EXT_hand_tracking` when advertised, but a live OpenXR session, stereo swapchains and hand-joint sampling are not implemented yet.
 
 ## USB wiring target
 
@@ -30,6 +30,6 @@ Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md)
 
 ## Current limitations
 
-This is not yet PCVR streaming. The Quest companion remains a regular Android diagnostic/control activity, not a functioning immersive OpenXR renderer. OpenXR session creation, stereo swapchains, frame submission, head/controller/hand tracking, persistent USB tunnelling and a real phone-side stereo source are still required.
+This is not yet PCVR streaming. The Quest companion remains a regular Android diagnostic/control activity, not a functioning immersive OpenXR renderer. OpenXR session creation, stereo swapchains, frame submission, head/controller/hand tracking, persistent USB tunnelling and a real PC/game frame source are still required. The test chart only proves the intended encode/transport/decode preview path once built and run.
 
 The development control and media TCP channels are unauthenticated and unencrypted. Use only a trusted private network and never expose ports 47777 or 47778 to the public internet.
