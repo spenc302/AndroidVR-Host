@@ -434,7 +434,8 @@ class MainActivity : Activity() {
                                         .put("packed_sbs")
                                         .put("head_pose")
                                         .put("touch_controllers")
-                                        .put("hand_tracking"))
+                                        .put("hand_tracking")
+                                        .put("haptics"))
                                     .toString()
                             )
                             cachedUsbCodecConfig?.let { config ->
