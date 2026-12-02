@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private var testPatternRenderer: StereoTestPatternRenderer? = null
     @Volatile private var usbTunnelClient: UsbTunnelClient? = null
     @Volatile private var adbSession: AutoCloseable? = null
+    @Volatile private var adbIdentityConfigured = false
     @Volatile private var usbTunnelRunning = false
     private var usbAdbThread: Thread? = null
     private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION" }
@@ -120,7 +121,7 @@ class MainActivity : Activity() {
         page.addView(text("Connection", 20f, true))
         transportSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item, listOf("Wi-Fi", "USB diagnostics"))
+                android.R.layout.simple_spinner_dropdown_item, listOf("Wi-Fi listeners (USB independent)", "USB diagnostics"))
         }
         page.addView(transportSpinner)
         page.addView(Button(this).apply {
@@ -233,10 +234,15 @@ class MainActivity : Activity() {
         Thread({
             val result = runCatching {
                 runBlocking(Dispatchers.IO) {
-                    KadbCert.configure(
-                        OkioFilePrivateKeyStore(filesDir.resolve("androidvr-adbkey.pem").absolutePath.toPath())
-                    )
-                    KadbCert.ensureReady()
+                    synchronized(this@MainActivity) {
+                        if (!adbIdentityConfigured) {
+                            KadbCert.configure(
+                                OkioFilePrivateKeyStore(filesDir.resolve("androidvr-adbkey.pem").absolutePath.toPath())
+                            )
+                            KadbCert.ensureReady()
+                            adbIdentityConfigured = true
+                        }
+                    }
                     val adb = KadbUsb.create(applicationContext, device)
                     adbSession = adb
                     try {
@@ -270,6 +276,10 @@ class MainActivity : Activity() {
                             }
                             usbTunnelClient = tunnel
                             runOnUiThread {
+                                session = session.copy(
+                                    transport = TransportKind.USB,
+                                    state = SessionState.State.CONNECTED
+                                )
                                 lastMessage = "ADB authenticated and USB tunnel connected. " +
                                     "Start the stereo test stream to send H.264 to Quest."
                                 refresh()
@@ -291,6 +301,9 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 usbTunnelRunning = false
+                if (session.transport == TransportKind.USB) {
+                    session = session.copy(state = SessionState.State.DISCONNECTED)
+                }
                 lastMessage = result.fold(
                     onSuccess = { "ADB USB tunnel closed. Quest response: $it" },
                     onFailure = { "ADB USB tunnel failed: ${it.message ?: it.javaClass.simpleName}" }
@@ -343,8 +356,8 @@ class MainActivity : Activity() {
             testPatternRenderer = renderer
             renderer.start()
             lastMessage = "Packed side-by-side H.264 test pattern is running at ${TEST_WIDTH}x${TEST_HEIGHT}. " +
-                "On Quest, enter this phone's IP and tap Connect video receiver. " +
-                "This validates Wi-Fi encode/transport/decode preview, not OpenXR VR presentation."
+                if (usbTunnelClient != null) "Sending video through the ADB USB tunnel." 
+                else "Sending video over Wi-Fi port 47778."
         } catch (error: Exception) {
             stopStereoTestStream()
             lastMessage = "Unable to start stereo test stream: ${error.message ?: error.javaClass.simpleName}"
@@ -363,6 +376,9 @@ class MainActivity : Activity() {
         usbTunnelRunning = false
         usbTunnelClient?.close()
         usbTunnelClient = null
+        if (session.transport == TransportKind.USB) {
+            session = session.copy(state = SessionState.State.DISCONNECTED)
+        }
         try { adbSession?.close() } catch (_: Exception) {}
         adbSession = null
         usbAdbThread?.interrupt()
@@ -433,14 +449,14 @@ class MainActivity : Activity() {
     }
 
     private fun statusText() =
-        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\n" +
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
             "Transport: Not selected\nSession: IDLE"
 
     private fun refresh() {
         if (!::status.isInitialized || !::details.isInitialized) return
-        val connected = session.state == SessionState.State.CONNECTED
+        val connected = session.state == SessionState.State.CONNECTED || usbTunnelClient != null
         status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
-        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\n" +
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
             "Transport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$lastMessage"
     }
 
