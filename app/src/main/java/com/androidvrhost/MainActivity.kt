@@ -36,7 +36,6 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
-import com.androidvrhost.media.PcFrameIngressServer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -50,7 +49,6 @@ class MainActivity : Activity() {
     private var wifiServer: WifiHostServer? = null
     private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
-    private var pcFrameIngressServer: PcFrameIngressServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     @Volatile private var cachedUsbCodecConfig: EncodedAccessUnit? = null
     @Volatile private var lastUsbTrackingUiUpdateMs = 0L
@@ -139,14 +137,6 @@ class MainActivity : Activity() {
             setOnClickListener { startUsbAdbConnection() }
         })
         page.addView(Button(this).apply {
-            text = "Start PC runtime bridge"
-            setOnClickListener { startPcRuntimeBridge() }
-        })
-        page.addView(Button(this).apply {
-            text = "Stop PC runtime bridge"
-            setOnClickListener { stopPcRuntimeBridge() }
-        })
-        page.addView(Button(this).apply {
             text = "Start stereo test stream"
             setOnClickListener { startStereoTestStream() }
         })
@@ -158,7 +148,6 @@ class MainActivity : Activity() {
             text = "Stop host"
             setOnClickListener {
                 stopStereoTestStream()
-                stopPcRuntimeBridge()
                 stopUsbTunnel()
                 wifiServer?.stop()
                 wifiServer = null
@@ -180,8 +169,6 @@ class MainActivity : Activity() {
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
                 "Start stereo test stream here, then use the 2D preview or immersive OpenXR on Quest.\n\n" +
-                "PC: start PC runtime bridge on the phone, then connect a Windows AVRM client to the phone's TCP 47780 ingress. " +
-                "The PC-side SDK capture adapters are separate components.\n\n" +
                 "USB: open AndroidVR Client on Quest first, keep the phone as USB host, connect the Quest " +
                 "as the downstream device, enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
                 "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
@@ -193,8 +180,6 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "OpenXR: immersive GLES session, stereo swapchains and video texture path implemented; device verification pending\n" +
-                "OpenVR: compatibility adapter remains future work\nOculus PC API: compatibility adapter remains future work\n" +
-                "PC source: H.264 ingress on TCP 47780 accepts OpenXR/OpenVR/Oculus-PC bridge clients; API capture adapters remain future work\n" +
                 "H.264: Wi-Fi and ADB USB tunnel media paths implemented; synthetic chart is the built-in source\n" +
                 "Tracking: head pose, Touch controller actions and hand-joint samples forwarded to phone; device verification pending",
             14f
@@ -276,7 +261,7 @@ class MainActivity : Activity() {
                         try {
                             val tunnel = UsbTunnelClient(
                                 onTracking = { sample ->
-                                    pcFrameIngressServer?.sendTracking(sample)
+                                    
                                     val now = System.currentTimeMillis()
                                     if (now - lastUsbTrackingUiUpdateMs >= 1_000L) {
                                         lastUsbTrackingUiUpdateMs = now
@@ -346,7 +331,7 @@ class MainActivity : Activity() {
                                     state = SessionState.State.CONNECTED
                                 )
                                 mediaPipeline?.requestKeyFrame()
-                                pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                                
                                 lastMessage = "ADB authenticated and USB tunnel connected. " +
                                     "Start the stereo test stream to send H.264 to Quest."
                                 refresh()
@@ -397,69 +382,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startPcRuntimeBridge() {
-        if (pcFrameIngressServer?.isRunning == true) {
-            lastMessage = "PC runtime bridge is already listening on TCP 47780."
-            refresh()
-            return
-        }
-        pcFrameIngressServer?.stop()
-        pcFrameIngressServer = null
-        stopStereoTestStream()
-        if (mediaServer == null) {
-            mediaServer = MediaTcpServer { message ->
-                runOnUiThread {
-                    if (message.startsWith("Media receiver connected")) {
-                        mediaPipeline?.requestKeyFrame()
-                        pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
-                    }
-                    lastMessage = message
-                    refresh()
-                }
-            }.also { it.start() }
-        }
-        else if (mediaServer?.isRunning == false) mediaServer?.start()
-        if (trackingServer?.isRunning != true) {
-            trackingServer?.stop()
-            trackingServer = TrackingTcpServer(
-                onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
-            ) { message ->
-                runOnUiThread { lastMessage = message; refresh() }
-            }.also { it.start() }
-        }
-        pcFrameIngressServer = PcFrameIngressServer(
-            onFrame = { unit, width, height, frameId ->
-                if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                    cachedUsbCodecConfig = unit
-                    if (usbTunnelClient == null) mediaServer?.sendCodecConfig(unit.bytes, width, height)
-                } else if (usbTunnelClient == null) {
-                    mediaServer?.sendFrame(unit, width, height, frameId)
-                }
-                usbTunnelClient?.sendVideo(unit, width, height, frameId)
-            },
-            onStatus = { message ->
-                runOnUiThread { lastMessage = message; refresh() }
-            }
-        ).also { it.start() }
-        lastMessage = "PC runtime H.264 ingress listening on TCP 47780. Connect a PC bridge using backend openxr, openvr or oculus_pc."
-        refresh()
-    }
-
-    private fun stopPcRuntimeBridge() {
-        pcFrameIngressServer?.stop()
-        pcFrameIngressServer = null
-        if (wifiServer == null) {
-            trackingServer?.stop()
-            trackingServer = null
-        }
-    }
-
     private fun startStereoTestStream() {
-        if (pcFrameIngressServer != null) {
-            lastMessage = "Stop the PC runtime bridge before starting the synthetic test chart."
-            refresh()
-            return
-        }
         if (testPatternRenderer != null) {
             lastMessage = "Stereo test stream is already running."
             refresh()
@@ -470,7 +393,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (message.startsWith("Media receiver connected")) {
                         mediaPipeline?.requestKeyFrame()
-                        pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                        
                     }
                     lastMessage = message
                     refresh()
@@ -563,7 +486,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (message.startsWith("Media receiver connected")) {
                             mediaPipeline?.requestKeyFrame()
-                            pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                            
                         }
                         lastMessage = message
                         refresh()
@@ -572,7 +495,7 @@ class MainActivity : Activity() {
             } else if (mediaServer?.isRunning == false) mediaServer?.start()
             trackingServer?.stop()
             trackingServer = TrackingTcpServer(
-                onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
+                onSample = { sample ->  }
             ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
@@ -604,7 +527,6 @@ class MainActivity : Activity() {
             refresh()
         } else {
             stopStereoTestStream()
-            stopPcRuntimeBridge()
             wifiServer?.stop()
             wifiServer = null
             trackingServer?.stop()
@@ -637,7 +559,7 @@ class MainActivity : Activity() {
     }
 
     private fun statusText() =
-        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nPC source port: 47780\nUSB tunnel port: 47877\n" +
+        "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
             "Transport: Not selected\nSession: IDLE"
 
     private fun refresh() {
@@ -647,15 +569,13 @@ class MainActivity : Activity() {
         val activeTransports = buildList {
             if (wifiServer?.isRunning == true) add("Wi-Fi")
             if (usbTunnelClient != null) add("USB")
-            if (pcFrameIngressServer?.isRunning == true) add("PC bridge")
         }.joinToString(" + ").ifBlank { session.transport?.toString() ?: "Not selected" }
-        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nPC source port: 47780\nUSB tunnel port: 47877\n" +
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
             "Transport: $activeTransports\nSession: ${session.state}\n\n$lastMessage"
     }
 
     override fun onDestroy() {
         stopStereoTestStream()
-        stopPcRuntimeBridge()
         stopUsbTunnel()
         wifiServer?.stop()
         wifiServer = null
