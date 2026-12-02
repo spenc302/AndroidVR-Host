@@ -27,14 +27,14 @@ AndroidVR Client starts a ServerSocket on Quest TCP 47877. The phone's ADB TCP f
 
 - 4 bytes magic: AVUT
 - 1 byte protocol version (1)
-- 1 byte channel (1=ready, 2=video, 3=tracking)
+- 1 byte channel (1=ready, 2=video, 3=tracking, 4=control)
 - 2 bytes reserved
 - 4 bytes payload length (maximum 8 MiB)
 - payload bytes
 
 The ready channel sends ANDROIDVR_USB_READY. Video channel payloads contain complete AVRM H.264 packets. Tracking channel payloads contain UTF-8 JSON tracking samples. Phone-to-Quest video and Quest-to-phone tracking share the same ADB-forwarded socket.
 
-The tunnel currently carries media and tracking only. The existing control handshake remains on Wi-Fi TCP 47777; a USB control channel is still a separate roadmap item.
+The tunnel carries control, media and tracking. The phone sends a versioned hello; Quest replies with hello_ack and capability data. Ping/pong and OpenXR session_ready/session_stopped status messages are also supported over USB. Wi-Fi control TCP 47777 remains available in parallel.
 
 ## Bring-up order
 
