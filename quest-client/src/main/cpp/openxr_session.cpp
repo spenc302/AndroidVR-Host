@@ -461,6 +461,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         "(I)Landroid/view/Surface;");
     jmethodID updateTextureCallback = env->GetMethodID(activityClass, "updateOpenXrVideoTexture", "()[F");
     jmethodID stoppedCallback = env->GetMethodID(activityClass, "onOpenXrSessionStopped", "()V");
+    jmethodID trackingCallback = env->GetMethodID(activityClass, "onNativeTrackingSample", "(Ljava/lang/String;)V");
 
     auto finish = [&]() {
         if (stoppedCallback) env->CallVoidMethod(activity, stoppedCallback);
@@ -707,9 +708,9 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     }
     if (javaSurface) env->DeleteLocalRef(javaSurface);
 
-    const int trackingFd = connectTracking(host, 47779);
-    if (trackingFd >= 0) reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Stereo rendering and hand tracking are active.");
+    const int trackingFd = (host == "usb") ? -1 : connectTracking(host, 47779);
+    if (trackingFd >= 0 || host == "usb") reportStatus(env, activity, statusCallback,
+        "OpenXR session created. Stereo rendering, controller input and hand tracking are active.");
     else reportStatus(env, activity, statusCallback,
         "OpenXR session created. Tracking receiver at phone port 47779 is not connected yet.");
 
@@ -868,8 +869,15 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions);
             const std::string line = sample + "\n";
-            const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
-            (void)sent;
+            if (trackingFd >= 0) {
+                const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
+                (void)sent;
+            } else if (host == "usb" && trackingCallback) {
+                jstring value = env->NewStringUTF(sample.c_str());
+                env->CallVoidMethod(activity, trackingCallback, value);
+                env->DeleteLocalRef(value);
+                if (env->ExceptionCheck()) env->ExceptionClear();
+            }
             lastTrackingSend = now;
         }
     }
