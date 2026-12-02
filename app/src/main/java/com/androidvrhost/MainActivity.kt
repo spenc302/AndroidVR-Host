@@ -541,9 +541,16 @@ class MainActivity : Activity() {
             session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
             if (mediaServer == null) {
                 mediaServer = MediaTcpServer { message ->
-                    runOnUiThread { lastMessage = message; refresh() }
+                    runOnUiThread {
+                        if (message.startsWith("Media receiver connected")) {
+                            mediaPipeline?.requestKeyFrame()
+                            pcFrameIngressServer?.sendControl(JSONObject().put("type", "request_keyframe").toString())
+                        }
+                        lastMessage = message
+                        refresh()
+                    }
                 }.also { it.start() }
-            }
+            } else if (mediaServer?.isRunning == false) mediaServer?.start()
             trackingServer?.stop()
             trackingServer = TrackingTcpServer(
                 onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
