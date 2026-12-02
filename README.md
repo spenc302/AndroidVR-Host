@@ -14,6 +14,9 @@ USB work is progressing in parallel through device-enumeration diagnostics and t
 
 ## Build requirements
 
+Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md).
+
+
 - JDK 17
 - Android SDK Platform 35
 - Android Gradle Plugin 8.9.2
