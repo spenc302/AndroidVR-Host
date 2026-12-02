@@ -18,6 +18,17 @@ endif()
 add_executable(androidvr_pc_bridge src/main.cpp)
 target_link_libraries(androidvr_pc_bridge PRIVATE androidvr_avrm)
 
+if(WIN32)
+    add_library(androidvr_media_foundation STATIC
+        src/MediaFoundationH264Encoder.cpp
+    )
+    target_include_directories(androidvr_media_foundation PUBLIC include)
+    target_compile_features(androidvr_media_foundation PUBLIC cxx_std_17)
+    target_compile_definitions(androidvr_media_foundation PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(androidvr_media_foundation
+        PUBLIC mfplat mfreadwrite mfuuid ole32 wmcodecdspuuid)
+endif()
+
 if(ANDROIDVR_ENABLE_OPENVR)
     if(NOT WIN32)
         message(FATAL_ERROR "The OpenVR D3D11 capture adapter is Windows-only.")
@@ -43,5 +54,5 @@ if(ANDROIDVR_ENABLE_OPENVR)
     target_compile_features(androidvr_openvr_capture PUBLIC cxx_std_17)
     target_compile_definitions(androidvr_openvr_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_openvr_capture
-        PUBLIC androidvr_avrm "${ANDROIDVR_OPENVR_LIBRARY}" d3d11 dxgi)
+        PUBLIC androidvr_avrm androidvr_media_foundation "${ANDROIDVR_OPENVR_LIBRARY}" d3d11 dxgi)
 endif()
