@@ -39,13 +39,13 @@ class PhoneMediaPipeline(
                 } else {
                     val frameId = frameIds.getAndIncrement()
                     if (sendToWifi()) mediaServer.sendFrame(unit, width, height, frameId, packedStereo)
-                    onEncodedAccessUnit?.invoke(unit, width, height, frameId)
+                    onEncodedAccessUnit?.invoke(unit, width, height, frameId, packedStereo)
                 }
             },
             onOutputFormat = { format ->
                 val codecData = H264SurfaceEncoder.extractCodecSpecificData(format)
                 if (codecData.isNotEmpty()) {
-                    if (sendToWifi()) mediaServer.sendCodecConfig(codecData, width, height)
+                    if (sendToWifi()) mediaServer.sendCodecConfig(codecData, width, height, packedStereo)
                     onEncodedAccessUnit?.invoke(
                         EncodedAccessUnit(codecData, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG),
                         width, height, 0L, packedStereo
