@@ -476,7 +476,9 @@ class MainActivity : Activity() {
                 }.also { it.start() }
             }
             trackingServer?.stop()
-            trackingServer = TrackingTcpServer { message ->
+            trackingServer = TrackingTcpServer(
+                onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
+            ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
             wifiServer = WifiHostServer { message ->
@@ -497,6 +499,7 @@ class MainActivity : Activity() {
             refresh()
         } else {
             stopStereoTestStream()
+            stopPcRuntimeBridge()
             wifiServer?.stop()
             wifiServer = null
             trackingServer?.stop()
@@ -531,7 +534,7 @@ class MainActivity : Activity() {
         if (!::status.isInitialized || !::details.isInitialized) return
         val connected = session.state == SessionState.State.CONNECTED || usbTunnelClient != null
         status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
-        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nUSB tunnel port: 47877\n" +
+        details.text = "Phone IP: ${phoneIpv4Addresses()}\nControl port: 47777\nMedia port: 47778\nTracking port: 47779\nPC source port: 47780\nUSB tunnel port: 47877\n" +
             "Transport: ${session.transport ?: "Not selected"}\nSession: ${session.state}\n\n$lastMessage"
     }
 
