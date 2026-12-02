@@ -20,6 +20,8 @@ class WifiHostServer(
     @Volatile private var running = false
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var clientSocket: Socket? = null
+    @Volatile private var activeOutput: BufferedWriter? = null
+    private val outputLock = Any()
     private var worker: Thread? = null
 
     fun start(port: Int = DEFAULT_PORT) {
@@ -72,34 +74,47 @@ class WifiHostServer(
         require(ack.optInt("protocol_major", -1) == 1) { "Protocol major version mismatch" }
 
         val clientName = ack.optString("client_name", "Quest Client")
-        send(output, JSONObject()
-            .put("type", "session_ready")
-            .put("protocol_major", 1)
-            .put("protocol_minor", 0))
-        onStatus("Connected to $clientName · control channel active")
-
-        while (running && !socket.isClosed) {
+        activeOutput = output
+        try {
             send(output, JSONObject()
-                .put("type", "ping")
-                .put("timestamp_ms", System.currentTimeMillis()))
-            val line = input.readLine() ?: throw SocketException("Quest connection closed")
-            val message = JSONObject(line)
-            when (message.optString("type")) {
-                "pong" -> onStatus("Connected to $clientName · heartbeat OK")
-                "goodbye" -> return
-                else -> onStatus("Connected to $clientName · received ${message.optString("type", "unknown")}")
+                .put("type", "session_ready")
+                .put("protocol_major", 1)
+                .put("protocol_minor", 0))
+            onStatus("Connected to $clientName · control channel active")
+
+            while (running && !socket.isClosed) {
+                send(output, JSONObject()
+                    .put("type", "ping")
+                    .put("timestamp_ms", System.currentTimeMillis()))
+                val line = input.readLine() ?: throw SocketException("Quest connection closed")
+                val message = JSONObject(line)
+                when (message.optString("type")) {
+                    "pong" -> onStatus("Connected to $clientName · heartbeat OK")
+                    "goodbye" -> return
+                    else -> onStatus("Connected to $clientName · received " + message.optString("type", "unknown"))
+                }
             }
+        } finally {
+            if (activeOutput === output) activeOutput = null
         }
     }
 
+    fun sendControlMessage(message: JSONObject): Boolean {
+        val output = activeOutput ?: return false
+        return runCatching { send(output, message) }.isSuccess
+    }
+
     private fun send(output: BufferedWriter, message: JSONObject) {
-        output.write(message.toString())
-        output.newLine()
-        output.flush()
+        synchronized(outputLock) {
+            output.write(message.toString())
+            output.newLine()
+            output.flush()
+        }
     }
 
     fun stop() {
         running = false
+        activeOutput = null
         try { clientSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         worker?.interrupt()
