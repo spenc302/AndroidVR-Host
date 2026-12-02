@@ -202,7 +202,7 @@ class MainActivity : Activity() {
         page.addView(text("Connection", 20f, true))
         transportSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item, listOf("Wi-Fi listeners (USB independent)", "USB diagnostics"))
+                android.R.layout.simple_spinner_dropdown_item, listOf("Start Wi-Fi listeners", "Show USB diagnostics (Wi-Fi remains active)"))
         }
         page.addView(transportSpinner)
         page.addView(Button(this).apply {
@@ -851,20 +851,8 @@ class MainActivity : Activity() {
             lastMessage = "Starting Wi-Fi listeners on TCP ports 47777 (control), 47778 (video), and 47779 (tracking)…"
             refresh()
         } else {
-            stopStereoTestStream()
-            wifiServer?.stop()
-            wifiServer = null
-            trackingServer?.stop()
-            trackingServer = null
-            mediaServer?.stop()
-            mediaServer = null
-            wifiControlConnected = false
-            session = session.copy(
-                transport = TransportKind.USB,
-                state = if (usbTunnelClient != null) SessionState.State.CONNECTED
-                    else SessionState.State.DISCONNECTED
-            )
-            lastMessage = "USB descriptor diagnostics:\n" + UsbDiagnostics.describeAttachedDevices(this)
+            lastMessage = "USB descriptor diagnostics (Wi-Fi listeners are left running):\n" +
+                UsbDiagnostics.describeAttachedDevices(this)
             refresh()
         }
     }
