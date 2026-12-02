@@ -2,7 +2,7 @@
 
 ## Codec adapters
 
-The phone module contains `H264SurfaceEncoder`. It configures Android MediaCodec for surface-input AVC/H.264 and exposes the encoder input Surface for a future GLES/Vulkan compositor. Encoded access units are delivered with presentation timestamps and MediaCodec flags. The class does not create the stereo scene or perform network transmission.
+The phone module contains `H264SurfaceEncoder`. It configures Android MediaCodec for surface-input AVC/H.264 and exposes the encoder input Surface for a future GLES/Vulkan compositor. Encoded access units are delivered with presentation timestamps and MediaCodec flags. `extractCodecSpecificData` combines the encoder format's AVC CSD buffers, which can be sent before the first keyframe using `MediaTcpServer.sendCodecConfig`. The class does not create the stereo scene.
 
 The Quest module contains `H264SurfaceDecoder`. It accepts complete H.264 access units and renders decoded output to a caller-provided Android Surface. It does not create that Surface, OpenXR swapchains, or the stereo compositor.
 
