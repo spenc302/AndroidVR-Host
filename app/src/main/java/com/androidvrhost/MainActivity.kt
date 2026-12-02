@@ -90,6 +90,7 @@ class MainActivity : Activity() {
         override fun onServiceDisconnected(name: ComponentName?) {
             screenCaptureControl = null
             lastMessage = "Screen capture service disconnected."
+            stopScreenCapture()
             refresh()
         }
     }
@@ -113,6 +114,8 @@ class MainActivity : Activity() {
     private var screenCaptureControl: IScreenCaptureControl? = null
     private var screenCaptureBound = false
     private var pendingCaptureSurface: Surface? = null
+    private var captureWidth = 1280
+    private var captureHeight = 720
     @Volatile private var cachedUsbPackedStereo = true
     @Volatile private var cachedUsbWidth = 1280
     @Volatile private var cachedUsbHeight = 720
@@ -672,8 +675,11 @@ class MainActivity : Activity() {
             val metrics = resources.displayMetrics
             val scale = minOf(TEST_WIDTH.toFloat() / metrics.widthPixels,
                 TEST_HEIGHT.toFloat() / metrics.heightPixels)
-            val captureWidth = ((metrics.widthPixels * scale).toInt().coerceAtLeast(2) / 2) * 2
-            val captureHeight = ((metrics.heightPixels * scale).toInt().coerceAtLeast(2) / 2) * 2
+            val sourceWidth = metrics.widthPixels.coerceAtLeast(2)
+            val sourceHeight = metrics.heightPixels.coerceAtLeast(2)
+            val scale = minOf(TEST_WIDTH.toFloat() / sourceWidth, TEST_HEIGHT.toFloat() / sourceHeight)
+            captureWidth = ((sourceWidth * scale).toInt().coerceAtLeast(2) / 2) * 2
+            captureHeight = ((sourceHeight * scale).toInt().coerceAtLeast(2) / 2) * 2
             val pipeline = PhoneMediaPipeline(
                 mediaServer = checkNotNull(mediaServer),
                 width = captureWidth,
@@ -713,7 +719,7 @@ class MainActivity : Activity() {
             lastMessage = "Starting Android screen mirror. Confirm the system screen-sharing prompt."
         } catch (error: Exception) {
             stopScreenCapture()
-            lastMessage = "Unable to start phone screen mirroring: \${error.message ?: error.javaClass.simpleName}"
+            lastMessage = "Unable to start phone screen mirroring: ${error.message ?: error.javaClass.simpleName}"
         }
         refresh()
     }
@@ -746,7 +752,7 @@ class MainActivity : Activity() {
         usbTunnelClient?.close()
         usbTunnelClient = null
         cachedUsbCodecConfig?.let { config ->
-            mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
+            mediaServer?.sendCodecConfig(config.bytes, cachedUsbWidth, cachedUsbHeight, cachedUsbPackedStereo)
         }
         if (session.transport == TransportKind.USB) {
             session = session.copy(
