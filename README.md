@@ -6,9 +6,10 @@ Experimental Android-phone-to-Meta-Quest VR streaming project. The RedMagic phon
 
 - **OpenXR on Quest:** native Android loader initialization, immersive session lifecycle, GLES graphics binding, per-eye stereo swapchains, frame loop and projection-layer submission.
 - **Stereo video:** phone MediaCodec H.264 surface encoder, GLES packed-stereo test pattern, Wi-Fi media TCP transport, Quest MediaCodec decoder and SurfaceTexture output. The OpenXR renderer samples the left/right half of the decoded packed frame into the matching eye swapchain.
-- **Tracking:** Quest head pose, Oculus Touch controller grip pose/trigger/squeeze/thumbstick/buttons, and OpenXR hand-joint tracking are sampled and sent to the phone.
-- **Wi-Fi:** control TCP 47777, video TCP 47778, tracking TCP 47779.
+- **Tracking:** Quest head pose, Oculus Touch controller grip pose/trigger/squeeze/thumbstick/buttons, and all OpenXR hand-joint poses/validity flags are sampled and sent to the phone.
+- **Wi-Fi:** control TCP 47777, video TCP 47778, tracking TCP 47779, and PC runtime H.264 ingress TCP 47780.
 - **USB:** direct Android USB-host ADB through Kadb 2.1.5; the phone keeps an ADB session and forwards phone port 47877 to the Quest companion's local USB tunnel server. The tunnel carries H.264 video phone-to-Quest and tracking Quest-to-phone.
+- **PC bridge:** a Windows-side AVRM transport client and Android H.264 ingress accept frames from OpenXR, OpenVR or Oculus-PC bridge clients. Runtime-specific PC capture adapters are still required.
 - **Build toolchain:** AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17, Android SDK 36, NDK and CMake 3.22.1.
 
 All of the above is source-level implementation. It has not yet been compiled or verified on the phone or headset. Do not treat the source as a tested APK.
@@ -26,15 +27,15 @@ Do not reverse the host/device roles. Whether the adapter powers or charges the 
 1. Build and install both APKs using docs/BUILD_ON_ANDROID.md.
 2. Launch AndroidVR Client on Quest first; it starts the local USB tunnel endpoint.
 3. On the phone, either start Wi-Fi listeners or connect the ADB USB tunnel.
-4. Start the phone's stereo test stream.
-5. Start immersive OpenXR on Quest. The Quest should show the test chart in both eyes if the full pipeline works.
+4. Start the phone's stereo test stream or the PC runtime bridge.
+5. Start immersive OpenXR on Quest. The Quest should show the test chart or incoming PC frames if the full pipeline works.
 
-The 2D video preview remains available as a diagnostic fallback. The test chart is not a PC/game capture source.
+The 2D video preview remains available as a diagnostic fallback. The built-in test chart is not a PC/game capture source.
 
 ## What is not implemented
 
-- Real PC/game capture and a Windows-side runtime bridge.
-- OpenVR and Oculus PC API adapters. These APIs belong to a PC runtime environment and cannot be replaced by the Quest Android OpenXR client alone.
+- Actual OpenXR, OpenVR/SteamVR and Oculus PC SDK capture adapters. The common PC transport and phone ingress exist, but SDK-specific compositor capture and encoding modules do not.
+- Windows game/runtime capture, frame interception and per-runtime setup.
 - Wi-Fi authentication/encryption and clock synchronization.
 - USB control-channel tunnelling; the current ADB tunnel carries video and tracking.
 - Hardware verification, performance tuning, latency measurements and reconnect testing.
