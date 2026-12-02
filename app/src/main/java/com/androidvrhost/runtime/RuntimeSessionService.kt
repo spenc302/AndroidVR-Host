@@ -53,6 +53,7 @@ class RuntimeSessionService : Service() {
                 .put("implemented", JSONObject()
                     .put("application_lifecycle", true)
                     .put("latest_tracking_sample", true)
+                    .put("quest_view_configuration_samples", true)
                     .put("view_configuration", false)
                     .put("action_state_mapping", false)
                     .put("haptics", true)
