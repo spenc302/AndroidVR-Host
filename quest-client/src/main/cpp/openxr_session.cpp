@@ -387,11 +387,7 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
             << ",\"right\":" << finiteOrZero(view.fov.angleRight)
             << ",\"up\":" << finiteOrZero(view.fov.angleUp)
             << ",\"down\":" << finiteOrZero(view.fov.angleDown)
-            << "},\"position\":";
-        appendVector(out, view.pose.position);
-        out << ",\"orientation\":";
-        appendQuaternion(out, view.pose.orientation);
-        out << "}";
+            << "}}";
     }
     out << "]},\"hands\":{";
 
