@@ -809,7 +809,7 @@ class MainActivity : Activity() {
                         cachedUsbWidth = width
                         cachedUsbHeight = height
                     }
-                    usbTunnelClient?.sendVideo(unit, width, height, frameId, packedStereo)
+                    forwardEncodedUnitToUsbOrWifi(unit, width, height, frameId, packedStereo)
                 },
                 sendToWifi = { usbTunnelClient == null }
             )
