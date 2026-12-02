@@ -155,9 +155,10 @@ void AvrmClient::setControlCallback(
 
 bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
     if (!frame.bytes || frame.length == 0 || frame.width == 0 || frame.height == 0 ||
-        (frame.width % 2) != 0)
+        (frame.width % 2) != 0 || frame.width > 16384 || frame.height > 16384)
         return false;
-    if (frame.length + kVideoMetadataBytes > kMaxPacketBytes) return false;
+    // Subtract before comparing so an attacker-controlled size_t cannot wrap.
+    if (frame.length > kMaxPacketBytes - kVideoMetadataBytes) return false;
 
     std::vector<std::uint8_t> packet;
     packet.reserve(kEnvelopeBytes + kVideoMetadataBytes + frame.length);
@@ -261,8 +262,13 @@ void AvrmClient::close() {
 #else
     const AvrmSocket invalidSocket = -1;
 #endif
-    const AvrmSocket oldSocket = socket_.exchange(invalidSocket);
-    closeSocket(oldSocket);
+    AvrmSocket oldSocket;
+    {
+        // Serialize socket destruction against sendFrame/sendAll.
+        std::lock_guard<std::mutex> lock(mutex_);
+        oldSocket = socket_.exchange(invalidSocket);
+        closeSocket(oldSocket);
+    }
     if (readerThread_.joinable() &&
         readerThread_.get_id() != std::this_thread::get_id()) {
         readerThread_.join();
