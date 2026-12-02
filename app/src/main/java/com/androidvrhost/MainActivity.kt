@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
+    @Volatile private var wifiControlConnected = false
     private var wifiServer: WifiHostServer? = null
     private var trackingServer: TrackingTcpServer? = null
     private var mediaServer: MediaTcpServer? = null
@@ -161,6 +162,7 @@ class MainActivity : Activity() {
                 stopUsbTunnel()
                 wifiServer?.stop()
                 wifiServer = null
+                wifiControlConnected = false
                 trackingServer?.stop()
                 trackingServer = null
                 mediaServer?.stop()
@@ -308,7 +310,11 @@ class MainActivity : Activity() {
                                                 mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
                                             }
                                             if (session.transport == TransportKind.USB) {
-                                                session = session.copy(state = SessionState.State.DISCONNECTED)
+                                                session = session.copy(
+                                                    transport = if (wifiControlConnected) TransportKind.WIFI else TransportKind.USB,
+                                                    state = if (wifiControlConnected) SessionState.State.CONNECTED
+                                                        else SessionState.State.DISCONNECTED
+                                                )
                                             }
                                         }
                                         lastMessage = message
@@ -538,6 +544,7 @@ class MainActivity : Activity() {
             }
             wifiServer?.stop()
             wifiServer = null
+            wifiControlConnected = false
             session = session.copy(transport = TransportKind.WIFI, state = SessionState.State.DISCOVERING)
             if (mediaServer == null) {
                 mediaServer = MediaTcpServer { message ->
@@ -560,13 +567,23 @@ class MainActivity : Activity() {
             wifiServer = WifiHostServer { message ->
                 runOnUiThread {
                     lastMessage = message
+                    when {
+                        message.startsWith("Connected to") -> wifiControlConnected = true
+                        message.startsWith("Client disconnected") ||
+                            message.startsWith("Wi-Fi host stopped") ||
+                            message.startsWith("Wi-Fi host error") -> wifiControlConnected = false
+                    }
                     session = session.copy(
-                        state = if (message.startsWith("Connected to")) SessionState.State.CONNECTED
-                        else if (message.contains("listening")) SessionState.State.DISCOVERING
-                        else if (message.contains("stopped")) SessionState.State.IDLE
-                        else if (message.startsWith("Client disconnected")) SessionState.State.DISCOVERING
-                        else if (message.startsWith("Wi-Fi host error")) SessionState.State.ERROR
-                        else session.state
+                        transport = if (usbTunnelClient != null) TransportKind.USB
+                            else if (wifiControlConnected) TransportKind.WIFI else session.transport,
+                        state = when {
+                            usbTunnelClient != null || wifiControlConnected -> SessionState.State.CONNECTED
+                            message.startsWith("Wi-Fi host listening") -> SessionState.State.DISCOVERING
+                            message.startsWith("Wi-Fi host error") -> SessionState.State.ERROR
+                            message.startsWith("Wi-Fi host stopped") -> SessionState.State.IDLE
+                            message.startsWith("Client disconnected") -> SessionState.State.DISCOVERING
+                            else -> session.state
+                        }
                     )
                     refresh()
                 }
