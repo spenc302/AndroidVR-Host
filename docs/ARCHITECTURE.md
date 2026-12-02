@@ -10,7 +10,7 @@ Run supported applications on the Android phone and use Quest 2 as the headset. 
 
 - Runs Android-native host services and launches installed Android applications through the built-in app library.
 - Native Android app launching does not require Winlator. A separate optional Wine/Winlator integration may be considered for selected Windows applications; it is not the default execution path.
-- Hosts an app-private Binder/AIDL XR session coordinator. The current contract exposes lifecycle state, freshness-checked tracking, per-eye view metadata, normalized controller actions, yaw recenter/origin translation and haptic dispatch.
+- Hosts a started/bound connected-device foreground Binder/AIDL XR session coordinator. The current contract exposes lifecycle state, freshness-checked tracking, per-eye view metadata, normalized controller actions, yaw recenter/origin translation and haptic dispatch.
 - The coordinator is not a Khronos OpenXR runtime, loader target or compositor. A real Android OpenXR runtime library and broker registration remain required.
 - OpenXR is the first runtime target. OpenVR and Oculus PC API compatibility are separate Windows-ABI targets, not native Android APIs.
 
@@ -58,7 +58,7 @@ The synthetic stereo chart remains a diagnostic source only. MediaProjection pro
 
 ## Tracking and input loop
 
-Quest -> phone: timestamped head pose, controller poses/buttons/triggers/sticks, hand joints, view FOV/resolution and tracking validity.
+Quest -> phone at the OpenXR frame cadence: predicted display time/period, timestamped head pose, controller poses/buttons/triggers/sticks, hand joints, per-eye view poses/FOV/resolution and tracking validity.
 
 Phone-side adapter -> application: freshness-checked tracking, view configuration and normalized action-state data are available through the internal session contract. A real OpenXR runtime must still implement API-level pose/view/action queries, host-side frame prediction, reference spaces and swapchains.
 
