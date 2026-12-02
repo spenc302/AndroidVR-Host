@@ -4,7 +4,7 @@ project(androidvr_pc_transport LANGUAGES CXX)
 option(ANDROIDVR_BUILD_TESTS "Build PC protocol/parser unit tests" OFF)
 
 option(ANDROIDVR_ENABLE_MEDIA_FOUNDATION "Build the Windows Media Foundation encoder" ON)
-option(ANDROIDVR_ENABLE_OPENVR "Build the optional SteamVR mirror capture module" OFF)
+option(ANDROIDVR_ENABLE_OPENVR "Build SteamVR virtual driver and optional mirror capture modules" OFF)
 set(ANDROIDVR_OPENVR_SDK_ROOT "" CACHE PATH "Root of the Valve OpenVR SDK")
 option(ANDROIDVR_ENABLE_OCULUS_PC "Build the optional Oculus PC mirror capture module" OFF)
 set(ANDROIDVR_OCULUS_SDK_ROOT "" CACHE PATH "Root of the Oculus PC SDK")
