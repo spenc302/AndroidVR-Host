@@ -1,0 +1,11 @@
+{
+  "driver_androidvr": {
+    "enable": true,
+    "loadPriority": 50,
+    "blocked_by_safe_mode": false,
+    "renderWidth": 1832,
+    "renderHeight": 1920,
+    "refreshRate": 72,
+    "phoneAddress": "192.168.1.2"
+  }
+}
