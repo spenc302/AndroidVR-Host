@@ -527,7 +527,11 @@ class MainActivity : Activity() {
             mediaServer?.sendCodecConfig(config.bytes, TEST_WIDTH, TEST_HEIGHT)
         }
         if (session.transport == TransportKind.USB) {
-            session = session.copy(state = SessionState.State.DISCONNECTED)
+            session = session.copy(
+                transport = if (wifiControlConnected) TransportKind.WIFI else TransportKind.USB,
+                state = if (wifiControlConnected) SessionState.State.CONNECTED
+                    else SessionState.State.DISCONNECTED
+            )
         }
         try { adbSession?.close() } catch (_: Exception) {}
         adbSession = null
@@ -599,7 +603,12 @@ class MainActivity : Activity() {
             trackingServer = null
             mediaServer?.stop()
             mediaServer = null
-            session = session.copy(transport = TransportKind.USB, state = SessionState.State.DISCONNECTED)
+            wifiControlConnected = false
+            session = session.copy(
+                transport = TransportKind.USB,
+                state = if (usbTunnelClient != null) SessionState.State.CONNECTED
+                    else SessionState.State.DISCONNECTED
+            )
             lastMessage = "USB descriptor diagnostics:\n" + UsbDiagnostics.describeAttachedDevices(this)
             refresh()
         }
@@ -625,7 +634,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         if (!::status.isInitialized || !::details.isInitialized) return
-        val connected = session.state == SessionState.State.CONNECTED || usbTunnelClient != null
+        val connected = wifiControlConnected || usbTunnelClient != null
         status.text = if (connected) "HEADSET: CONNECTED" else "HEADSET: NOT CONNECTED"
         val activeTransports = buildList {
             if (wifiServer?.isRunning == true) add("Wi-Fi")
