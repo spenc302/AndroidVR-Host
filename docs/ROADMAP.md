@@ -17,7 +17,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Head/controller tracking and optional hand-joint sampling
 - [ ] Verify stereo separation, frame pacing and tracking on Quest 2
 - [ ] Add synchronized clocks and coordinate calibration
-- [ ] Add haptic return path
+- [x] Add haptic return path over USB ADB tunnel and Wi-Fi control socket
 
 ## v0.3 — Phone transport and media
 - [x] Wi-Fi control/video/tracking source
@@ -35,7 +35,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [ ] Define the OpenXR runtime entry point and Android runtime discovery/broker integration
 - [ ] Add optional Wine/Winlator integration only for selected Windows applications
 - [ ] Implement full common XR session, clock model, view configuration and coordinate spaces
-- [ ] Implement application-facing tracking/action/haptic routing
+- [ ] Implement application-facing pose and action-state mapping (haptic request dispatch is implemented)
 - [ ] Establish a first real-application graphics capture path
 
 ## v0.5 — Shared VR API adapters
