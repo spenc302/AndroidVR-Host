@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Full-duplex media/tracking link carried over one ADB-forwarded TCP stream. */
 class UsbTunnelClient(
     private val onTracking: (String) -> Unit,
+    private val onControl: (String) -> Unit = {},
     private val onStatus: (String) -> Unit
 ) {
     @Volatile private var socket: Socket? = null
@@ -22,7 +23,8 @@ class UsbTunnelClient(
     private var writer: Thread? = null
     private val writeLock = Any()
     private val sequence = AtomicLong(0)
-    private val outgoing = ArrayBlockingQueue<ByteArray>(4)
+    private data class OutboundPacket(val channel: Int, val bytes: ByteArray, val priority: Boolean)
+    private val outgoing = ArrayBlockingQueue<OutboundPacket>(8)
 
     fun connect(host: String = "127.0.0.1", port: Int = DEFAULT_PORT) {
         check(socket == null) { "USB tunnel is already connected" }
@@ -72,6 +74,7 @@ class UsbTunnelClient(
                     input.readFully(payload)
                     when (channel) {
                         CHANNEL_TRACKING -> onTracking(payload.toString(Charsets.UTF_8))
+                        CHANNEL_CONTROL -> onControl(payload.toString(Charsets.UTF_8))
                         else -> throw IllegalArgumentException("Unexpected Quest USB tunnel channel: $channel")
                     }
                 }
@@ -94,7 +97,7 @@ class UsbTunnelClient(
                     } catch (_: InterruptedException) {
                         break
                     } ?: continue
-                    if (!writeChannel(CHANNEL_VIDEO, packet)) break
+                    if (!writeChannel(packet.channel, packet.bytes)) break
                 }
             } finally {
                 outgoing.clear()
@@ -127,14 +130,30 @@ class UsbTunnelClient(
             data.write(frame.bytes)
         }
         if (!running) return false
-        val encoded = packet.toByteArray()
-        if (outgoing.offer(encoded)) return true
-        if ((frame.flags and 2) != 0) {
-            outgoing.clear()
-            return outgoing.offer(encoded)
+        val isCodecConfig = (frame.flags and 2) != 0
+        return enqueue(OutboundPacket(CHANNEL_VIDEO, packet.toByteArray(), isCodecConfig))
+    }
+
+    fun sendControl(json: String): Boolean {
+        if (!running || json.length > MAX_CONTROL_CHARS) return false
+        return enqueue(OutboundPacket(CHANNEL_CONTROL, json.toByteArray(Charsets.UTF_8), true))
+    }
+
+    private fun enqueue(packet: OutboundPacket): Boolean {
+        if (outgoing.offer(packet)) return true
+        if (packet.priority) {
+            val iterator = outgoing.iterator()
+            while (iterator.hasNext()) {
+                val queued = iterator.next()
+                if (queued.channel == CHANNEL_VIDEO && !queued.priority) {
+                    outgoing.remove(queued)
+                    break
+                }
+            }
+        } else {
+            outgoing.poll()
         }
-        outgoing.poll()
-        return outgoing.offer(encoded)
+        return outgoing.offer(packet)
     }
 
     private fun writeChannel(channel: Int, payload: ByteArray): Boolean {
@@ -177,6 +196,7 @@ class UsbTunnelClient(
         private const val CHANNEL_READY = 1
         private const val CHANNEL_VIDEO = 2
         private const val CHANNEL_TRACKING = 3
+        private const val CHANNEL_CONTROL = 4
         private const val FLAG_KEY_FRAME = 1
         private const val FLAG_CODEC_CONFIG = 2
         private const val EYE_PACKED_STEREO = 2
@@ -184,6 +204,7 @@ class UsbTunnelClient(
         private const val AVRM_HEADER_BYTES = 20
         private const val VIDEO_METADATA_BYTES = 28
         private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
+        private const val MAX_CONTROL_CHARS = 32 * 1024
         private const val READY_TEXT = "ANDROIDVR_USB_READY"
     }
 }
