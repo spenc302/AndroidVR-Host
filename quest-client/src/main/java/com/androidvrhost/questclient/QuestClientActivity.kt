@@ -21,7 +21,6 @@ import android.widget.TextView
 import com.androidvrhost.questclient.media.H264SurfaceDecoder
 import com.androidvrhost.questclient.media.MediaTcpClient
 import com.androidvrhost.questclient.transport.UsbTunnelServer
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
