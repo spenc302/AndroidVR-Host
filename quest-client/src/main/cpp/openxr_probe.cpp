@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#define XR_USE_PLATFORM_ANDROID
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
