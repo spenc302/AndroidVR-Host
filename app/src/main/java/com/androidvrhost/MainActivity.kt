@@ -222,7 +222,7 @@ class MainActivity : Activity() {
             setOnClickListener { startStereoTestStream() }
         })
         page.addView(Button(this).apply {
-            text = "Stop stereo test stream"
+            text = "Stop video source"
             setOnClickListener { stopStereoTestStream() }
         })
         page.addView(Button(this).apply {
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         page.addView(text(
             "Wi-Fi: put the phone and Quest on the same network, start the listener, " +
                 "then enter the phone IP and port 47777 in AndroidVR Client. For video, also tap " +
-                "Start stereo test stream here, then use the 2D preview or immersive OpenXR on Quest.\n\n" +
+                "Mirror phone screen here for 2D, or start the stereo test chart; then use the Quest preview or immersive OpenXR.\n\n" +
                 "USB: open AndroidVR Client on Quest first, keep the phone as USB host, connect the Quest " +
                 "as the downstream device, enable Quest Developer Mode and USB debugging, then tap Connect Quest over USB " +
                 "and approve the phone USB permission plus the Quest debugging prompt. Keep this app open.",
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
             "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
                 "Runtime service: Android Binder/AIDL control plane now handles app lifecycle and latest Quest tracking; not a full OpenXR runtime yet\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
-                "Media: Android H.264 test encoder plus Wi-Fi and phone-host USB transport source implemented\n" +
+                "Media: synthetic stereo chart plus user-consented mono phone-screen mirroring over Wi-Fi or USB\n" +
                 "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
@@ -273,7 +273,7 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "Browse and launch apps installed on the phone. This is a native Android launcher; an app still needs its own XR support or a compatible runtime adapter to render as immersive VR.",
+            "Browse and launch apps installed on the phone. Apps advertising the Khronos immersive-HMD category are marked; ordinary apps can be screen-mirrored in 2D, not converted into stereoscopic VR.",
             13f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
         appSearch = EditText(this).apply {
