@@ -1,0 +1,690 @@
+#define XR_USE_PLATFORM_ANDROID
+#define XR_USE_GRAPHICS_API_OPENGL_ES
+#include <jni.h>
+#include <openxr/openxr.h>
+#include <openxr/openxr_platform.h>
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+#include <android/log.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+#include <algorithm>
+
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#define LOG_TAG "AndroidVR-OpenXR"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+namespace {
+std::atomic<bool> gRunning{false};
+std::mutex gThreadMutex;
+std::thread gSessionThread;
+
+struct Swapchain {
+    XrSwapchain handle{XR_NULL_HANDLE};
+    int32_t width{0};
+    int32_t height{0};
+    std::vector<XrSwapchainImageOpenGLESKHR> images;
+};
+
+struct EglState {
+    EGLDisplay display{EGL_NO_DISPLAY};
+    EGLConfig config{nullptr};
+    EGLContext context{EGL_NO_CONTEXT};
+    EGLSurface surface{EGL_NO_SURFACE};
+};
+
+void reportStatus(JNIEnv* env, jobject activity, jmethodID callback, const std::string& message) {
+    if (!callback || !activity) return;
+    jstring value = env->NewStringUTF(message.c_str());
+    env->CallVoidMethod(activity, callback, value);
+    env->DeleteLocalRef(value);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+bool checkXr(XrResult result, const char* stage, JNIEnv* env, jobject activity,
+             jmethodID callback) {
+    if (XR_SUCCEEDED(result)) return true;
+    std::ostringstream message;
+    message << stage << " failed (OpenXR result " << static_cast<int>(result) << ")";
+    reportStatus(env, activity, callback, message.str());
+    return false;
+}
+
+bool hasExtension(const std::vector<XrExtensionProperties>& extensions, const char* name) {
+    return std::any_of(extensions.begin(), extensions.end(), [name](const auto& item) {
+        return std::strcmp(item.extensionName, name) == 0;
+    });
+}
+
+bool createEgl(EglState& egl) {
+    egl.display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    if (egl.display == EGL_NO_DISPLAY) return false;
+    EGLint major = 0, minor = 0;
+    if (!eglInitialize(egl.display, &major, &minor)) return false;
+
+    const EGLint configAttributes[] = {
+        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
+        EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE
+    };
+    EGLint count = 0;
+    if (!eglChooseConfig(egl.display, configAttributes, &egl.config, 1, &count) || count < 1)
+        return false;
+
+    const EGLint contextAttributes[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    egl.context = eglCreateContext(egl.display, egl.config, EGL_NO_CONTEXT, contextAttributes);
+    if (egl.context == EGL_NO_CONTEXT) return false;
+
+    const EGLint pbufferAttributes[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
+    egl.surface = eglCreatePbufferSurface(egl.display, egl.config, pbufferAttributes);
+    if (egl.surface == EGL_NO_SURFACE) return false;
+    return eglMakeCurrent(egl.display, egl.surface, egl.surface, egl.context) == EGL_TRUE;
+}
+
+void destroyEgl(EglState& egl) {
+    if (egl.display != EGL_NO_DISPLAY) {
+        eglMakeCurrent(egl.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (egl.surface != EGL_NO_SURFACE) eglDestroySurface(egl.display, egl.surface);
+        if (egl.context != EGL_NO_CONTEXT) eglDestroyContext(egl.display, egl.context);
+        eglTerminate(egl.display);
+    }
+    egl = {};
+}
+
+GLuint compileShader(GLenum type, const char* source) {
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[1024]{};
+        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+        LOGE("Shader compile failed: %s", log);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+GLuint createVideoProgram() {
+    const char* vertex = R"(
+        attribute vec2 aPosition;
+        varying vec2 vUv;
+        void main() {
+            gl_Position = vec4(aPosition, 0.0, 1.0);
+            vUv = aPosition * 0.5 + 0.5;
+        })";
+    const char* fragment = R"(
+        #extension GL_OES_EGL_image_external : require
+        precision mediump float;
+        varying vec2 vUv;
+        uniform samplerExternalOES uVideo;
+        uniform mat4 uTexMatrix;
+        uniform float uEye;
+        uniform float uUseVideo;
+        uniform float uTime;
+        void main() {
+            vec2 packedUv = vec2(vUv.x * 0.5 + uEye * 0.5, vUv.y);
+            vec4 transformed = uTexMatrix * vec4(packedUv, 0.0, 1.0);
+            vec3 base = vec3(0.025 + 0.02 * uEye, 0.08, 0.16 + 0.04 * uEye);
+            float grid = step(0.985, fract(vUv.x * 16.0)) +
+                         step(0.985, fract(vUv.y * 10.0));
+            float marker = 1.0 - step(0.025,
+                distance(vUv, vec2(fract(uTime * 0.12), 0.5)));
+            vec3 diagnostic = mix(base, vec3(0.15, 0.65, 0.9), clamp(grid, 0.0, 1.0) * 0.4);
+            diagnostic = mix(diagnostic, vec3(1.0), marker);
+            vec4 video = texture2D(uVideo, transformed.xy);
+            gl_FragColor = vec4(mix(diagnostic, video.rgb, uUseVideo), 1.0);
+        })";
+    GLuint vs = compileShader(GL_VERTEX_SHADER, vertex);
+    GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragment);
+    if (!vs || !fs) return 0;
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glBindAttribLocation(program, 0, "aPosition");
+    glLinkProgram(program);
+    GLint ok = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    if (!ok) {
+        char log[1024]{};
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        LOGE("Program link failed: %s", log);
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+int connectTracking(const std::string& host, int port) {
+    if (host.empty()) return -1;
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* addresses = nullptr;
+    const std::string service = std::to_string(port);
+    if (getaddrinfo(host.c_str(), service.c_str(), &hints, &addresses) != 0) return -1;
+    int fd = -1;
+    for (addrinfo* address = addresses; address; address = address->ai_next) {
+        fd = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+        if (fd < 0) continue;
+        timeval timeout{0, 20000};
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+        if (connect(fd, address->ai_addr, address->ai_addrlen) == 0) break;
+        close(fd);
+        fd = -1;
+    }
+    freeaddrinfo(addresses);
+    return fd;
+}
+
+void appendVector(std::ostringstream& out, const XrVector3f& p) {
+    out << "[" << p.x << "," << p.y << "," << p.z << "]";
+}
+void appendQuaternion(std::ostringstream& out, const XrQuaternionf& q) {
+    out << "[" << q.x << "," << q.y << "," << q.z << "," << q.w << "]";
+}
+
+std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
+                         PFN_xrLocateHandJointsEXT locateHands,
+                         XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker) {
+    XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
+    XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
+    std::ostringstream out;
+    out << "{\"type\":\"tracking_sample\",\"time_ns\":" << time
+        << ",\"head\":{\"valid\":"
+        << ((XR_SUCCEEDED(headResult) &&
+             (head.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
+             (head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) ? "true" : "false")
+        << ",\"position\":";
+    appendVector(out, head.pose.position);
+    out << ",\"orientation\":";
+    appendQuaternion(out, head.pose.orientation);
+    out << "},\"hands\":{";
+
+    const char* names[] = {"left", "right"};
+    XrHandTrackerEXT trackers[] = {leftTracker, rightTracker};
+    for (int hand = 0; hand < 2; ++hand) {
+        if (hand) out << ",";
+        out << "\"" << names[hand] << "\":";
+        if (!trackers[hand] || !locateHands) {
+            out << "{\"active\":false}";
+            continue;
+        }
+        std::vector<XrHandJointLocationEXT> joints(XR_HAND_JOINT_COUNT_EXT);
+        XrHandJointLocationsEXT locations{XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
+        locations.jointCount = static_cast<uint32_t>(joints.size());
+        locations.jointLocations = joints.data();
+        XrHandJointsLocateInfoEXT locateInfo{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
+        locateInfo.baseSpace = localSpace;
+        locateInfo.time = time;
+        XrResult result = locateHands(trackers[hand], &locateInfo, &locations);
+        const bool active = XR_SUCCEEDED(result) && locations.isActive;
+        out << "{\"active\":" << (active ? "true" : "false");
+        if (active) {
+            const int selected[] = {XR_HAND_JOINT_WRIST_EXT, XR_HAND_JOINT_THUMB_TIP_EXT,
+                XR_HAND_JOINT_INDEX_TIP_EXT, XR_HAND_JOINT_MIDDLE_TIP_EXT,
+                XR_HAND_JOINT_RING_TIP_EXT, XR_HAND_JOINT_LITTLE_TIP_EXT};
+            const char* jointNames[] = {"wrist","thumb_tip","index_tip",
+                "middle_tip","ring_tip","little_tip"};
+            out << ",\"joints\":{";
+            for (int j = 0; j < 6; ++j) {
+                if (j) out << ",";
+                const auto& joint = joints[static_cast<size_t>(selected[j])];
+                const bool valid = (joint.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+                out << "\"" << jointNames[j] << "\":{\"valid\":"
+                    << (valid ? "true" : "false") << ",\"position\":";
+                appendVector(out, joint.pose.position);
+                out << "}";
+            }
+            out << "}";
+        }
+        out << "}";
+    }
+    out << "}}";
+    return out.str();
+}
+
+void destroySwapchains(std::vector<Swapchain>& swapchains) {
+    for (auto& swapchain : swapchains) {
+        if (swapchain.handle != XR_NULL_HANDLE) xrDestroySwapchain(swapchain.handle);
+    }
+    swapchains.clear();
+}
+
+void runSession(JavaVM* vm, jobject activity, std::string host) {
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID statusCallback = env->GetMethodID(activityClass, "onNativeStatus", "(Ljava/lang/String;)V");
+    jmethodID createSurfaceCallback = env->GetMethodID(activityClass, "onOpenXrVideoSurfaceCreated",
+        "(I)Landroid/view/Surface;");
+    jmethodID updateTextureCallback = env->GetMethodID(activityClass, "updateOpenXrVideoTexture", "()[F");
+    jmethodID stoppedCallback = env->GetMethodID(activityClass, "onOpenXrSessionStopped", "()V");
+
+    auto finish = [&]() {
+        if (stoppedCallback) env->CallVoidMethod(activity, stoppedCallback);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (activityClass) env->DeleteLocalRef(activityClass);
+        env->DeleteGlobalRef(activity);
+        if (attached) vm->DetachCurrentThread();
+        gRunning = false;
+    };
+
+    reportStatus(env, activity, statusCallback, "Initializing Quest OpenXR session…");
+    PFN_xrInitializeLoaderKHR initializeLoader = nullptr;
+    XrResult result = xrGetInstanceProcAddr(XR_NULL_HANDLE, "xrInitializeLoaderKHR",
+        reinterpret_cast<PFN_xrVoidFunction*>(&initializeLoader));
+    if (XR_FAILED(result) || !initializeLoader) {
+        reportStatus(env, activity, statusCallback, "OpenXR Android loader initialization is unavailable.");
+        finish(); return;
+    }
+    XrLoaderInitInfoAndroidKHR loaderInfo{XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR};
+    loaderInfo.applicationVM = vm;
+    loaderInfo.applicationContext = activity;
+    result = initializeLoader(reinterpret_cast<const XrLoaderInitInfoBaseHeaderKHR*>(&loaderInfo));
+    if (XR_FAILED(result)) {
+        reportStatus(env, activity, statusCallback, "OpenXR loader initialization failed.");
+        finish(); return;
+    }
+
+    uint32_t extCount = 0;
+    result = xrEnumerateInstanceExtensionProperties(nullptr, 0, &extCount, nullptr);
+    if (XR_FAILED(result)) {
+        reportStatus(env, activity, statusCallback, "Could not enumerate OpenXR extensions.");
+        finish(); return;
+    }
+    std::vector<XrExtensionProperties> available(extCount);
+    for (auto& ext : available) ext = {XR_TYPE_EXTENSION_PROPERTIES};
+    if (extCount) xrEnumerateInstanceExtensionProperties(nullptr, extCount, &extCount, available.data());
+
+    const bool androidExt = hasExtension(available, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME);
+    const bool glesExt = hasExtension(available, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME);
+    const bool handsExt = hasExtension(available, XR_EXT_HAND_TRACKING_EXTENSION_NAME);
+    if (!androidExt || !glesExt) {
+        reportStatus(env, activity, statusCallback,
+            "Runtime is missing Android instance creation or OpenGL ES support.");
+        finish(); return;
+    }
+
+    const char* enabled[] = {XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
+        XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_EXT_HAND_TRACKING_EXTENSION_NAME};
+    std::vector<const char*> enabledNames{enabled[0], enabled[1]};
+    if (handsExt) enabledNames.push_back(enabled[2]);
+
+    XrInstanceCreateInfoAndroidKHR androidInfo{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
+    androidInfo.applicationVM = vm;
+    androidInfo.applicationActivity = activity;
+    XrInstanceCreateInfo instanceInfo{XR_TYPE_INSTANCE_CREATE_INFO};
+    instanceInfo.next = &androidInfo;
+    std::strncpy(instanceInfo.applicationInfo.applicationName, "AndroidVR Client",
+                 XR_MAX_APPLICATION_NAME_SIZE - 1);
+    instanceInfo.applicationInfo.applicationVersion = 4;
+    std::strncpy(instanceInfo.applicationInfo.engineName, "AndroidVR Host",
+                 XR_MAX_ENGINE_NAME_SIZE - 1);
+    instanceInfo.applicationInfo.engineVersion = 1;
+    instanceInfo.applicationInfo.apiVersion = XR_CURRENT_API_VERSION;
+    instanceInfo.enabledExtensionCount = static_cast<uint32_t>(enabledNames.size());
+    instanceInfo.enabledExtensionNames = enabledNames.data();
+
+    XrInstance instance = XR_NULL_HANDLE;
+    result = xrCreateInstance(&instanceInfo, &instance);
+    if (!checkXr(result, "xrCreateInstance", env, activity, statusCallback)) { finish(); return; }
+
+    XrSystemGetInfo systemInfo{XR_TYPE_SYSTEM_GET_INFO};
+    systemInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
+    XrSystemId systemId = XR_NULL_SYSTEM_ID;
+    result = xrGetSystem(instance, &systemInfo, &systemId);
+    if (!checkXr(result, "xrGetSystem", env, activity, statusCallback)) {
+        xrDestroyInstance(instance); finish(); return;
+    }
+
+    EglState egl;
+    if (!createEgl(egl)) {
+        reportStatus(env, activity, statusCallback, "Could not create the OpenGL ES context.");
+        destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
+    }
+
+    XrGraphicsBindingOpenGLESAndroidKHR graphicsBinding{
+        XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR};
+    graphicsBinding.display = egl.display;
+    graphicsBinding.config = egl.config;
+    graphicsBinding.context = egl.context;
+    XrSessionCreateInfo sessionInfo{XR_TYPE_SESSION_CREATE_INFO};
+    sessionInfo.next = &graphicsBinding;
+    sessionInfo.systemId = systemId;
+    XrSession session = XR_NULL_HANDLE;
+    result = xrCreateSession(instance, &sessionInfo, &session);
+    if (!checkXr(result, "xrCreateSession", env, activity, statusCallback)) {
+        destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
+    }
+
+    uint32_t viewCount = 0;
+    XrViewConfigurationType viewType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    result = xrEnumerateViewConfigurationViews(instance, systemId, viewType, 0, &viewCount, nullptr);
+    std::vector<XrViewConfigurationView> viewConfigs(viewCount);
+    for (auto& view : viewConfigs) view = {XR_TYPE_VIEW_CONFIGURATION_VIEW};
+    if (XR_SUCCEEDED(result) && viewCount) {
+        result = xrEnumerateViewConfigurationViews(instance, systemId, viewType,
+            viewCount, &viewCount, viewConfigs.data());
+    }
+    if (!checkXr(result, "xrEnumerateViewConfigurationViews", env, activity, statusCallback) ||
+        viewCount < 2) {
+        xrDestroySession(session); destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
+    }
+
+    uint32_t formatCount = 0;
+    xrEnumerateSwapchainFormats(session, 0, &formatCount, nullptr);
+    std::vector<int64_t> formats(formatCount);
+    if (formatCount) xrEnumerateSwapchainFormats(session, formatCount, &formatCount, formats.data());
+    int64_t selectedFormat = GL_RGBA8;
+    if (std::find(formats.begin(), formats.end(), GL_SRGB8_ALPHA8) != formats.end())
+        selectedFormat = GL_SRGB8_ALPHA8;
+    else if (std::find(formats.begin(), formats.end(), GL_RGBA8) == formats.end() && !formats.empty())
+        selectedFormat = formats.front();
+
+    std::vector<Swapchain> swapchains(viewCount);
+    for (uint32_t i = 0; i < viewCount; ++i) {
+        auto& sc = swapchains[i];
+        sc.width = static_cast<int32_t>(viewConfigs[i].recommendedImageRectWidth);
+        sc.height = static_cast<int32_t>(viewConfigs[i].recommendedImageRectHeight);
+        XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+        info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+        info.format = selectedFormat;
+        info.sampleCount = viewConfigs[i].recommendedSwapchainSampleCount;
+        info.width = sc.width;
+        info.height = sc.height;
+        info.faceCount = 1;
+        info.arraySize = 1;
+        info.mipCount = 1;
+        result = xrCreateSwapchain(session, &info, &sc.handle);
+        if (XR_FAILED(result)) break;
+        uint32_t imageCount = 0;
+        xrEnumerateSwapchainImages(sc.handle, 0, &imageCount, nullptr);
+        sc.images.resize(imageCount);
+        for (auto& image : sc.images) image = {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR};
+        result = xrEnumerateSwapchainImages(sc.handle, imageCount, &imageCount,
+            reinterpret_cast<XrSwapchainImageBaseHeader*>(sc.images.data()));
+        if (XR_FAILED(result)) break;
+    }
+    if (XR_FAILED(result)) {
+        reportStatus(env, activity, statusCallback, "Could not create OpenXR stereo swapchains.");
+        destroySwapchains(swapchains); xrDestroySession(session);
+        destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
+    }
+
+    XrReferenceSpaceCreateInfo spaceInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+    spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+    spaceInfo.poseInReferenceSpace.orientation.w = 1.0f;
+    XrSpace localSpace = XR_NULL_HANDLE;
+    result = xrCreateReferenceSpace(session, &spaceInfo, &localSpace);
+    XrReferenceSpaceCreateInfo viewSpaceInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+    viewSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
+    viewSpaceInfo.poseInReferenceSpace.orientation.w = 1.0f;
+    XrSpace viewSpace = XR_NULL_HANDLE;
+    if (XR_SUCCEEDED(result)) result = xrCreateReferenceSpace(session, &viewSpaceInfo, &viewSpace);
+    if (XR_FAILED(result)) {
+        reportStatus(env, activity, statusCallback, "Could not create OpenXR reference spaces.");
+        if (localSpace) xrDestroySpace(localSpace);
+        destroySwapchains(swapchains); xrDestroySession(session);
+        destroyEgl(egl); xrDestroyInstance(instance); finish(); return;
+    }
+
+    PFN_xrCreateHandTrackerEXT createHandTracker = nullptr;
+    PFN_xrDestroyHandTrackerEXT destroyHandTracker = nullptr;
+    PFN_xrLocateHandJointsEXT locateHandJoints = nullptr;
+    XrHandTrackerEXT leftTracker = XR_NULL_HANDLE, rightTracker = XR_NULL_HANDLE;
+    if (handsExt) {
+        xrGetInstanceProcAddr(instance, "xrCreateHandTrackerEXT",
+            reinterpret_cast<PFN_xrVoidFunction*>(&createHandTracker));
+        xrGetInstanceProcAddr(instance, "xrDestroyHandTrackerEXT",
+            reinterpret_cast<PFN_xrVoidFunction*>(&destroyHandTracker));
+        xrGetInstanceProcAddr(instance, "xrLocateHandJointsEXT",
+            reinterpret_cast<PFN_xrVoidFunction*>(&locateHandJoints));
+        if (createHandTracker && destroyHandTracker && locateHandJoints) {
+            XrHandTrackerCreateInfoEXT handInfo{XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT};
+            handInfo.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+            handInfo.hand = XR_HAND_LEFT_EXT;
+            createHandTracker(session, &handInfo, &leftTracker);
+            handInfo.hand = XR_HAND_RIGHT_EXT;
+            createHandTracker(session, &handInfo, &rightTracker);
+        }
+    }
+
+    GLuint program = createVideoProgram();
+    GLuint framebuffer = 0;
+    glGenFramebuffers(1, &framebuffer);
+    GLuint videoTexture = 0;
+    glGenTextures(1, &videoTexture);
+    glBindTexture(GL_TEXTURE_EXTERNAL_OES, videoTexture);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    const GLfloat triangle[] = {-1.f,-1.f, 3.f,-1.f, -1.f,3.f};
+    GLint positionLoc = glGetAttribLocation(program, "aPosition");
+    GLint videoLoc = glGetUniformLocation(program, "uVideo");
+    GLint matrixLoc = glGetUniformLocation(program, "uTexMatrix");
+    GLint eyeLoc = glGetUniformLocation(program, "uEye");
+    GLint useVideoLoc = glGetUniformLocation(program, "uUseVideo");
+    GLint timeLoc = glGetUniformLocation(program, "uTime");
+
+    jobject javaSurface = nullptr;
+    if (createSurfaceCallback) {
+        javaSurface = env->CallObjectMethod(activity, createSurfaceCallback,
+            static_cast<jint>(videoTexture));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            javaSurface = nullptr;
+        }
+    }
+    if (javaSurface) env->DeleteLocalRef(javaSurface);
+
+    const int trackingFd = connectTracking(host, 47779);
+    if (trackingFd >= 0) reportStatus(env, activity, statusCallback,
+        "OpenXR session created. Stereo rendering and hand tracking are active.");
+    else reportStatus(env, activity, statusCallback,
+        "OpenXR session created. Tracking receiver at phone port 47779 is not connected yet.");
+
+    bool sessionRunning = false;
+    bool exitRenderLoop = false;
+    XrSessionState sessionState = XR_SESSION_STATE_UNKNOWN;
+    std::vector<XrView> views(viewCount);
+    for (auto& view : views) view = {XR_TYPE_VIEW};
+    std::vector<XrCompositionLayerProjectionView> projectionViews(viewCount);
+    for (auto& view : projectionViews) view = {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW};
+    XrCompositionLayerProjection projectionLayer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
+    projectionLayer.space = localSpace;
+    auto lastTrackingSend = std::chrono::steady_clock::now();
+
+    while (gRunning && !exitRenderLoop) {
+        XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
+        while (xrPollEvent(instance, &event) == XR_SUCCESS) {
+            if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+                const auto* changed = reinterpret_cast<const XrEventDataSessionStateChanged*>(&event);
+                sessionState = changed->state;
+                if (sessionState == XR_SESSION_STATE_READY && !sessionRunning) {
+                    XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};
+                    begin.primaryViewConfigurationType = viewType;
+                    if (XR_SUCCEEDED(xrBeginSession(session, &begin))) sessionRunning = true;
+                } else if (sessionState == XR_SESSION_STATE_STOPPING && sessionRunning) {
+                    xrEndSession(session);
+                    sessionRunning = false;
+                } else if (sessionState == XR_SESSION_STATE_EXITING ||
+                           sessionState == XR_SESSION_STATE_LOSS_PENDING) {
+                    exitRenderLoop = true;
+                }
+            }
+            event = {XR_TYPE_EVENT_DATA_BUFFER};
+        }
+
+        if (!sessionRunning) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+
+        XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+        XrFrameState frameState{XR_TYPE_FRAME_STATE};
+        result = xrWaitFrame(session, &waitInfo, &frameState);
+        if (XR_FAILED(result)) break;
+        XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
+        result = xrBeginFrame(session, &beginInfo);
+        if (XR_FAILED(result)) break;
+
+        uint32_t locatedCount = 0;
+        XrViewState viewState{XR_TYPE_VIEW_STATE};
+        XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
+        locateInfo.viewConfigurationType = viewType;
+        locateInfo.displayTime = frameState.predictedDisplayTime;
+        locateInfo.space = localSpace;
+        result = xrLocateViews(session, &locateInfo, &viewState,
+            static_cast<uint32_t>(views.size()), &locatedCount, views.data());
+
+        XrCompositionLayerBaseHeader* layers[] = {
+            reinterpret_cast<XrCompositionLayerBaseHeader*>(&projectionLayer)};
+        if (XR_SUCCEEDED(result) && frameState.shouldRender && locatedCount == viewCount) {
+            for (uint32_t eye = 0; eye < viewCount; ++eye) {
+                auto& sc = swapchains[eye];
+                XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+                uint32_t imageIndex = 0;
+                if (XR_FAILED(xrAcquireSwapchainImage(sc.handle, &acquireInfo, &imageIndex))) continue;
+                XrSwapchainImageWaitInfo imageWait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+                imageWait.timeout = XR_INFINITE_DURATION;
+                xrWaitSwapchainImage(sc.handle, &imageWait);
+
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_TEXTURE_2D, swapchains[eye].images[imageIndex].image, 0);
+                glViewport(0, 0, sc.width, sc.height);
+                glClearColor(0.015f + eye * 0.01f, 0.04f, 0.08f + eye * 0.02f, 1.f);
+                glClear(GL_COLOR_BUFFER_BIT);
+
+                jfloatArray matrixArray = nullptr;
+                if (updateTextureCallback) {
+                    matrixArray = static_cast<jfloatArray>(
+                        env->CallObjectMethod(activity, updateTextureCallback));
+                    if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                        matrixArray = nullptr;
+                    }
+                }
+                GLfloat transform[16] = {
+                    1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
+                };
+                bool hasVideo = matrixArray != nullptr;
+                if (hasVideo) {
+                    env->GetFloatArrayRegion(matrixArray, 0, 16, transform);
+                    env->DeleteLocalRef(matrixArray);
+                }
+                if (program) {
+                    glUseProgram(program);
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_EXTERNAL_OES, videoTexture);
+                    glUniform1i(videoLoc, 0);
+                    glUniformMatrix4fv(matrixLoc, 1, GL_FALSE, transform);
+                    glUniform1f(eyeLoc, static_cast<float>(eye));
+                    glUniform1f(useVideoLoc, hasVideo ? 1.f : 0.f);
+                    glUniform1f(timeLoc, static_cast<float>(
+                        frameState.predictedDisplayTime / 1.0e9));
+                    glEnableVertexAttribArray(static_cast<GLuint>(positionLoc));
+                    glVertexAttribPointer(static_cast<GLuint>(positionLoc), 2, GL_FLOAT,
+                        GL_FALSE, 0, triangle);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                    glDisableVertexAttribArray(static_cast<GLuint>(positionLoc));
+                }
+                glFlush();
+                XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+                xrReleaseSwapchainImage(sc.handle, &releaseInfo);
+
+                projectionViews[eye].pose = views[eye].pose;
+                projectionViews[eye].fov = views[eye].fov;
+                projectionViews[eye].subImage.swapchain = sc.handle;
+                projectionViews[eye].subImage.imageRect.offset = {0, 0};
+                projectionViews[eye].subImage.imageRect.extent = {sc.width, sc.height};
+                projectionViews[eye].subImage.imageArrayIndex = 0;
+            }
+            projectionLayer.viewCount = viewCount;
+            projectionLayer.views = projectionViews.data();
+        }
+
+        XrFrameEndInfo endInfo{XR_TYPE_FRAME_END_INFO};
+        endInfo.displayTime = frameState.predictedDisplayTime;
+        endInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+        endInfo.layerCount = (frameState.shouldRender && XR_SUCCEEDED(result)) ? 1u : 0u;
+        endInfo.layers = endInfo.layerCount ? layers : nullptr;
+        xrEndFrame(session, &endInfo);
+
+        const auto now = std::chrono::steady_clock::now();
+        if (trackingFd >= 0 && now - lastTrackingSend >= std::chrono::milliseconds(33)) {
+            const std::string sample = trackingJson(viewSpace, localSpace,
+                frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker);
+            const std::string line = sample + "\n";
+            const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
+            (void)sent;
+            lastTrackingSend = now;
+        }
+    }
+
+    if (sessionRunning) xrEndSession(session);
+    if (trackingFd >= 0) close(trackingFd);
+    if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
+    if (rightTracker && destroyHandTracker) destroyHandTracker(rightTracker);
+    if (videoTexture) glDeleteTextures(1, &videoTexture);
+    if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
+    if (program) glDeleteProgram(program);
+    if (viewSpace) xrDestroySpace(viewSpace);
+    if (localSpace) xrDestroySpace(localSpace);
+    destroySwapchains(swapchains);
+    xrDestroySession(session);
+    destroyEgl(egl);
+    xrDestroyInstance(instance);
+    reportStatus(env, activity, statusCallback, "OpenXR session stopped.");
+    finish();
+}
+} // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_androidvrhost_questclient_OpenXrProbe_startSession(
+        JNIEnv* env, jobject, jobject activity, jstring hostAddress) {
+    if (!activity || !hostAddress) return env->NewStringUTF("OpenXR: missing Activity or host address.");
+    std::lock_guard<std::mutex> lock(gThreadMutex);
+    if (gRunning) return env->NewStringUTF("OpenXR session is already running.");
+    const char* rawHost = env->GetStringUTFChars(hostAddress, nullptr);
+    std::string host = rawHost ? rawHost : "";
+    if (rawHost) env->ReleaseStringUTFChars(hostAddress, rawHost);
+    JavaVM* vm = nullptr;
+    if (env->GetJavaVM(&vm) != JNI_OK || !vm) return env->NewStringUTF("OpenXR: Java VM unavailable.");
+    jobject globalActivity = env->NewGlobalRef(activity);
+    gRunning = true;
+    gSessionThread = std::thread(runSession, vm, globalActivity, host);
+    return env->NewStringUTF("OpenXR session start requested.");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_androidvrhost_questclient_OpenXrProbe_stopSession(JNIEnv*, jobject) {
+    gRunning = false;
+    std::lock_guard<std::mutex> lock(gThreadMutex);
+    if (gSessionThread.joinable()) gSessionThread.join();
+}
