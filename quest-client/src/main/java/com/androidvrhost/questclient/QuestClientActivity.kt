@@ -2,9 +2,15 @@ package com.androidvrhost.questclient
 
 import android.app.Activity
 import android.os.Bundle
-import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
+import android.view.Surface
+import android.view.SurfaceTexture
 import android.view.SurfaceView
+import android.graphics.Typeface
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -20,6 +26,7 @@ import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class QuestClientActivity : Activity() {
     private lateinit var addressInput: EditText
@@ -29,12 +36,33 @@ class QuestClientActivity : Activity() {
     @Volatile private var connected = false
     @Volatile private var mediaRunning = false
     @Volatile private var mediaClient: MediaTcpClient? = null
+    @Volatile private var xrSurfaceTexture: SurfaceTexture? = null
+    @Volatile private var xrVideoSurface: Surface? = null
+    @Volatile private var xrDecoder: H264SurfaceDecoder? = null
+    private val xrFrameAvailable = AtomicBoolean(false)
     private val executor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyImmersiveUi() {
+        window.decorView.systemUiVisibility =
+            (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
     }
 
     private fun render() {
@@ -51,7 +79,7 @@ class QuestClientActivity : Activity() {
         }
 
         page.addView(label("AndroidVR Client", 26f, true))
-        page.addView(label("Quest companion · control and video receiver prototype", 14f).apply {
+        page.addView(label("Quest companion · OpenXR, video and tracking", 14f).apply {
             setTextColor(0xFF9EADBF.toInt())
             setPadding(0, 6, 0, 24)
         })
@@ -74,8 +102,16 @@ class QuestClientActivity : Activity() {
             setOnClickListener { connectToHost() }
         })
         page.addView(Button(this).apply {
-            text = "Connect video receiver"
-            setOnClickListener { connectMediaReceiver() }
+            text = "Connect video preview (2D)"
+            setOnClickListener { connectMediaPreview() }
+        })
+        page.addView(Button(this).apply {
+            text = "Start immersive OpenXR"
+            setOnClickListener { startImmersiveSession() }
+        })
+        page.addView(Button(this).apply {
+            text = "Stop immersive OpenXR"
+            setOnClickListener { stopImmersiveSession() }
         })
         page.addView(label("Packed stereo video preview", 16f, true).apply {
             setPadding(0, 20, 0, 8)
@@ -103,8 +139,8 @@ class QuestClientActivity : Activity() {
             setOnClickListener { disconnect() }
         })
         page.addView(label(
-            "Control: TCP 47777 · Media: TCP 47778\n" +
-                "OpenXR runtime probe: available · immersive stereo presentation and tracking: pending",
+            "Control: TCP 47777 · Video: TCP 47778 · Tracking: TCP 47779\n" +
+                "Immersive renderer: OpenXR GLES stereo swapchains · tracking: head + hands",
             14f
         ).apply {
             setTextColor(0xFFB8C4D3.toInt())
@@ -141,7 +177,8 @@ class QuestClientActivity : Activity() {
                     .put("protocol_minor", 0)
                     .put("client_name", "Meta Quest Client")
                     .put("capabilities", org.json.JSONArray()
-                        .put("pose_6dof").put("touch_input").put("haptics").put("h264_side_by_side")))
+                        .put("pose_6dof").put("touch_input").put("hand_tracking")
+                        .put("h264_side_by_side").put("openxr_gles")))
 
                 val readyLine = input.readLine() ?: error("Host did not confirm session")
                 val ready = JSONObject(readyLine)
@@ -170,13 +207,16 @@ class QuestClientActivity : Activity() {
         }
     }
 
-    private fun connectMediaReceiver() {
+    private fun connectMediaPreview() {
         val host = addressInput.text.toString().trim()
         if (host.isBlank()) {
             setStatus("Enter the phone's local IP address first.")
             return
         }
-        if (mediaRunning) return
+        if (mediaRunning) {
+            setStatus("A media receiver is already active.")
+            return
+        }
         val surface = mediaSurfaceView.holder.surface
         if (!surface.isValid) {
             setStatus("Video preview surface is not ready yet.")
@@ -185,7 +225,7 @@ class QuestClientActivity : Activity() {
         val client = MediaTcpClient()
         mediaClient = client
         mediaRunning = true
-        setStatus("Connecting to media stream at $host:$MEDIA_PORT…")
+        setStatus("Connecting to media preview at $host:$MEDIA_PORT…")
         mediaExecutor.execute {
             var decoder: H264SurfaceDecoder? = null
             try {
@@ -203,13 +243,127 @@ class QuestClientActivity : Activity() {
                     active.renderAvailable()
                 }
             } catch (e: Exception) {
-                if (mediaRunning) setStatus("Media receiver stopped: ${e.message ?: "connection error"}")
+                if (mediaRunning) setStatus("Media preview stopped: ${e.message ?: "connection error"}")
             } finally {
                 decoder?.stop()
                 mediaRunning = false
                 if (mediaClient === client) mediaClient = null
             }
         }
+    }
+
+    private fun startImmersiveSession() {
+        val host = addressInput.text.toString().trim()
+        if (host.isBlank()) {
+            setStatus("Enter the phone's IP address first. Tracking is sent to port 47779.")
+            return
+        }
+        if (mediaRunning) {
+            setStatus("Stop the 2D video preview before starting immersive video.")
+            return
+        }
+        applyImmersiveUi()
+        setStatus("Starting OpenXR immersive session…")
+        executor.execute {
+            try {
+                val result = OpenXrProbe.startSession(this@QuestClientActivity, host)
+                setStatus(result)
+            } catch (error: Exception) {
+                setStatus("Could not start OpenXR: ${error.message ?: error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun stopImmersiveSession() {
+        executor.execute {
+            try {
+                OpenXrProbe.stopSession()
+                setStatus("OpenXR stop requested.")
+            } catch (error: Exception) {
+                setStatus("OpenXR stop error: ${error.message ?: error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Called from the OpenXR render thread while its EGL context is current. */
+    fun onOpenXrVideoSurfaceCreated(textureId: Int): Surface {
+        val texture = SurfaceTexture(textureId)
+        texture.setDefaultBufferSize(VIDEO_WIDTH, VIDEO_HEIGHT)
+        texture.setOnFrameAvailableListener(
+            { xrFrameAvailable.set(true) },
+            Handler(Looper.getMainLooper())
+        )
+        val surface = Surface(texture)
+        xrSurfaceTexture = texture
+        xrVideoSurface = surface
+        startOpenXrMediaReceiver(surface)
+        return surface
+    }
+
+    private fun startOpenXrMediaReceiver(surface: Surface) {
+        val host = addressInput.text.toString().trim()
+        if (host.isBlank() || mediaRunning) return
+        val client = MediaTcpClient()
+        mediaClient = client
+        mediaRunning = true
+        mediaExecutor.execute {
+            var decoder: H264SurfaceDecoder? = null
+            try {
+                client.readLoop(host, MEDIA_PORT) { frame ->
+                    val active = decoder ?: H264SurfaceDecoder(
+                        frame.width, frame.height, surface
+                    ).also {
+                        it.start()
+                        decoder = it
+                        xrDecoder = it
+                    }
+                    if (!active.queueAccessUnit(frame)) {
+                        Thread.sleep(2)
+                        active.queueAccessUnit(frame)
+                    }
+                    active.renderAvailable()
+                }
+            } catch (error: Exception) {
+                if (mediaRunning) setStatus("Immersive media receiver: ${error.message ?: "disconnected"}")
+            } finally {
+                decoder?.stop()
+                xrDecoder = null
+                mediaRunning = false
+                if (mediaClient === client) mediaClient = null
+            }
+        }
+    }
+
+    /** Invoked on the OpenXR render thread; updates the GL external texture. */
+    fun updateOpenXrVideoTexture(): FloatArray? {
+        val texture = xrSurfaceTexture ?: return null
+        if (!xrFrameAvailable.getAndSet(false)) return null
+        return try {
+            texture.updateTexImage()
+            FloatArray(16).also { texture.getTransformMatrix(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun onNativeStatus(message: String) {
+        setStatus(message)
+    }
+
+    /** Called after the native OpenXR thread has released its EGL context. */
+    fun onOpenXrSessionStopped() {
+        mediaRunning = false
+        mediaClient?.close()
+        mediaClient = null
+        xrFrameAvailable.set(false)
+        mediaExecutor.execute {
+            try { xrVideoSurface?.release() } catch (_: Exception) {}
+            try { xrSurfaceTexture?.release() } catch (_: Exception) {}
+            xrVideoSurface = null
+            xrSurfaceTexture = null
+            xrDecoder = null
+        }
+        setStatus("OpenXR session stopped.")
     }
 
     private fun send(output: BufferedWriter, message: JSONObject) {
@@ -225,6 +379,7 @@ class QuestClientActivity : Activity() {
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
+        try { OpenXrProbe.stopSession() } catch (_: Exception) {}
         setStatus("Disconnected.")
     }
 
@@ -236,11 +391,14 @@ class QuestClientActivity : Activity() {
         disconnect()
         executor.shutdownNow()
         mediaExecutor.shutdownNow()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
     companion object {
         private const val PORT = 47777
         private const val MEDIA_PORT = 47778
+        private const val VIDEO_WIDTH = 1280
+        private const val VIDEO_HEIGHT = 720
     }
 }
