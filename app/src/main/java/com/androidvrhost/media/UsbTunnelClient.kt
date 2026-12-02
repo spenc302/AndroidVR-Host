@@ -1,5 +1,7 @@
 package com.androidvrhost.media
 
+import android.os.SystemClock
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -21,6 +23,7 @@ class UsbTunnelClient(
     @Volatile private var running = false
     private var reader: Thread? = null
     private var writer: Thread? = null
+    private var clockSync: Thread? = null
     private val writeLock = Any()
     private val sequence = AtomicLong(0)
     private data class OutboundPacket(val channel: Int, val bytes: ByteArray, val priority: Boolean)
@@ -86,6 +89,7 @@ class UsbTunnelClient(
                 if (socket === connection) socket = null
                 output = null
                 writer?.interrupt()
+                clockSync?.interrupt()
                 outgoing.clear()
             }
         }, "AndroidVR-USB-Tunnel-Reader").apply { isDaemon = true; start() }
@@ -103,6 +107,17 @@ class UsbTunnelClient(
                 outgoing.clear()
             }
         }, "AndroidVR-USB-Tunnel-Writer").apply { isDaemon = true; start() }
+        clockSync = Thread({
+            while (running) {
+                val hostSendNs = SystemClock.elapsedRealtimeNanos()
+                val ping = JSONObject()
+                    .put("type", "clock_ping")
+                    .put("host_send_ns", hostSendNs)
+                    .toString()
+                sendControl(ping)
+                try { Thread.sleep(1_000L) } catch (_: InterruptedException) { break }
+            }
+        }, "AndroidVR-USB-Clock-Sync").apply { isDaemon = true; start() }
         onStatus("ADB USB tunnel connected to Quest")
     }
 
@@ -184,8 +199,10 @@ class UsbTunnelClient(
         output = null
         reader?.interrupt()
         writer?.interrupt()
+        clockSync?.interrupt()
         reader = null
         writer = null
+        clockSync = null
     }
 
     companion object {
