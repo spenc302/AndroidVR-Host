@@ -190,8 +190,12 @@ bool pose(const JsonValue* value, bool validRequired, TrackedPose& output,
     bool valid = false;
     if (!boolean(member(*value, validKey), valid)) return false;
     output.valid = valid;
-    if (!vector3(member(*value, "position"), output.position) ||
-        !quaternion(member(*value, "orientation"), output.orientation)) return false;
+    if (!vector3(member(*value, "position"), output.position)) return false;
+    if (!quaternion(member(*value, "orientation"), output.orientation)) {
+        if (valid) return false;
+        output.orientation[0] = output.orientation[1] = output.orientation[2] = 0.0f;
+        output.orientation[3] = 1.0f;
+    }
     return !validRequired || valid;
 }
 
