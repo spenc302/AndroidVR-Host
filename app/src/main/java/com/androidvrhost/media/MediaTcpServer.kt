@@ -112,7 +112,7 @@ class MediaTcpServer(
             width <= 0 || height <= 0 || width % 2 != 0) return false
         val packet = encodePacket(frame, width, height, frameId)
         synchronized(queueLock) {
-            if (client == null) return false
+            if (!running || client == null) return false
             if (queue.offer(packet)) return true
             val codecConfig = (frame.flags and FLAG_CODEC_CONFIG) != 0
             if (codecConfig) queue.clear() else queue.poll()
