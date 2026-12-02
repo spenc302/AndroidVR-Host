@@ -552,6 +552,8 @@ class QuestClientActivity : Activity() {
         synchronized(this) {
             try { xrDecoder?.stop() } catch (_: Exception) {}
             xrDecoder = null
+            xrDecoderWidth = 0
+            xrDecoderHeight = 0
             oldSurface = xrVideoSurface
             oldTexture = xrSurfaceTexture
             xrVideoSurface = null
