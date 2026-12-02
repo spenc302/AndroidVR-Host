@@ -175,13 +175,14 @@ class MainActivity : Activity() {
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
-        page.addView(text("Compatibility modules", 20f, true).apply {
+        page.addView(text("Phone game runtime", 20f, true).apply {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "OpenXR: immersive GLES session, stereo swapchains and video texture path implemented; device verification pending\n" +
-                "H.264: Wi-Fi and ADB USB tunnel media paths implemented; synthetic chart is the built-in source\n" +
-                "Tracking: head pose, Touch controller actions and hand-joint samples forwarded to phone; device verification pending",
+            "Game API compatibility: OpenXR, OpenVR and Oculus PC adapters are planned together on one shared phone-side session service; not implemented yet\n" +
+                "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
+                "Media: Android H.264 test encoder plus Wi-Fi and ADB USB transport source implemented\n" +
+                "Real game rendering: Winlator/Wine integration and eye-image capture are the next major development stage",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
