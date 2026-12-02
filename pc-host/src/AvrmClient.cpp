@@ -174,6 +174,7 @@ bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
     packet.insert(packet.end(), frame.bytes, frame.bytes + frame.length);
 
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!running_) return false;
     return sendAll(packet.data(), packet.size());
 }
 
@@ -240,7 +241,9 @@ void AvrmClient::readTrackingLoop() {
             std::lock_guard<std::mutex> lock(callbackMutex_);
             callback = trackingCallback_;
         }
-        if (callback) callback(json);
+        if (callback) {
+            try { callback(json); } catch (...) { /* keep the transport reader alive */ }
+        }
     }
     running_ = false;
 }
@@ -273,9 +276,9 @@ void AvrmClient::close() {
 bool AvrmClient::connected() const {
     std::lock_guard<std::mutex> lock(mutex_);
 #ifdef _WIN32
-    return socket_ != INVALID_SOCKET;
+    return running_ && socket_ != INVALID_SOCKET;
 #else
-    return socket_ >= 0;
+    return running_ && socket_ >= 0;
 #endif
 }
 
