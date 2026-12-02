@@ -6,7 +6,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.atomic.AtomicLong
 
 /** ADB-forwarded, bidirectional tunnel. Phone->Quest video; Quest->phone tracking. */
 class UsbTunnelServer(
@@ -17,6 +16,7 @@ class UsbTunnelServer(
 ) {
     @Volatile private var running = false
     @Volatile private var client: Socket? = null
+    @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var output: DataOutputStream? = null
     private var worker: Thread? = null
     private val writeLock = Any()
@@ -27,6 +27,7 @@ class UsbTunnelServer(
         worker = Thread({
             try {
                 ServerSocket(port).use { listener ->
+                    serverSocket = listener
                     onStatus("USB tunnel endpoint listening on Quest TCP $port")
                     while (running) {
                         val accepted = listener.accept()
@@ -69,6 +70,7 @@ class UsbTunnelServer(
                 if (running) onStatus("USB tunnel server error: " + (error.message ?: "unknown"))
             } finally {
                 running = false
+                serverSocket = null
             }
         }, "AndroidVR-Quest-USB-Tunnel").apply { isDaemon = true; start() }
     }
@@ -99,6 +101,7 @@ class UsbTunnelServer(
     fun stop() {
         running = false
         try { client?.close() } catch (_: Exception) {}
+        try { serverSocket?.close() } catch (_: Exception) {}
         worker?.interrupt()
         worker = null
     }
