@@ -27,7 +27,7 @@ Checkboxes distinguish source implementation from physical verification. A check
 - [x] Quest-side USB tunnel listener and versioned AVUT envelope
 - [x] H.264 video phone-to-Quest over ADB forwarding
 - [x] Tracking Quest-to-phone over the same full-duplex ADB tunnel
-- [ ] Add USB control-channel messages
+- [x] Add USB control handshake, ping/pong and OpenXR session-state messages
 - [ ] Verify USB tunnel on the actual hub/cables/headset
 - [ ] Verify adapter downstream power is sufficient to charge Quest during use
 
