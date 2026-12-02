@@ -14,7 +14,7 @@ FrameQueue.h is the bounded queue implementation. It owns encoded bytes, drops s
 
 ## OpenVR / SteamVR
 
-Use IVRCompositor::GetMirrorTextureD3D11 once per eye, copy the returned shader-resource view into owned D3D11 resources, and call ReleaseMirrorTextureD3D11 for each returned view. Valve documents these as undistorted compositor mirror images, which makes this the most direct first PC adapter.
+The primary SteamVR path is now an in-process driver, not a mirror-texture sidecar. The driver registers a virtual HMD and controllers, then implements IVRVirtualDisplay to receive the final composited backbuffer. The earlier GetMirrorTextureD3D11 helper remains an experimental sidecar/diagnostic path.
 
 Official interface: https://github.com/ValveSoftware/openvr/blob/master/headers/openvr.h
 
@@ -52,7 +52,7 @@ A later hardware-specific encoder can replace Media Foundation without changing 
 
 ## Current implementation boundary
 
-The transport client and adapter interface exist. The bounded owned-frame queue is now added. Runtime-specific capture, Windows graphics copies, Media Foundation encoding, runtime input injection, authentication, audio, adaptive bitrate, and clock synchronization remain separate implementation tasks. No build or hardware test has been run as part of this source work.
+The transport client, bounded frame queue, tracking parser, Media Foundation encoder source and initial SteamVR virtual driver source are present. Build validation, shared-texture adapter/device selection, capture timing, haptics, skeletal hands, audio, authentication, adaptive bitrate and clock synchronization remain. No build or hardware test has been run as part of this source work.
 
 
 ## Essential SteamVR virtual-device layer
@@ -62,6 +62,6 @@ A capture-only sidecar is not enough when the PC has no headset connected. The P
 - head/controller poses and controller input through IVRServerDriverHost and IVRDriverInput;
 - a virtual display redirect implementing IVRVirtualDisplay, which receives the final composited backbuffer.
 
-The SteamVR driver manifest and package groundwork are in pc-host/openvr-driver. The driver DLL, pose/input implementation and final-backbuffer sender are not implemented yet.
+The SteamVR driver source, manifest, input profile, settings and packaging script are in pc-host/openvr-driver. It has not been built or validated. The first implementation maps head/controller poses and basic Touch buttons, triggers, grip and thumbstick; haptics and skeletal hands remain.
 
 OpenXR applications can use this route when SteamVR is selected as their active OpenXR runtime. This is not the same as supporting every native OpenXR runtime. Native Oculus PC applications still need a distinct Oculus runtime/device integration; the mirror readback helper only accepts an existing application-owned session.
