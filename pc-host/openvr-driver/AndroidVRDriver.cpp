@@ -461,8 +461,16 @@ class DriverProvider final : public vr::IServerTrackedDeviceProvider {
 public:
     vr::EVRInitError Init(vr::IVRDriverContext* context) override {
         VR_INIT_SERVER_DRIVER_CONTEXT(context);
-        const char* address = std::getenv("ANDROIDVR_PHONE_IP");
-        phoneAddress_ = address && *address ? address : "192.168.1.2";
+        char configuredAddress[256]{};
+        vr::EVRSettingsError settingsError = vr::VRSettingsError_None;
+        if (vr::VRSettings()) {
+            vr::VRSettings()->GetString("driver_androidvr", "phoneAddress",
+                configuredAddress, sizeof(configuredAddress), &settingsError);
+        }
+        phoneAddress_ = settingsError == vr::VRSettingsError_None && configuredAddress[0]
+            ? configuredAddress : "192.168.1.2";
+        const char* environmentAddress = std::getenv("ANDROIDVR_PHONE_IP");
+        if (environmentAddress && *environmentAddress) phoneAddress_ = environmentAddress;
 
         client_.setTrackingCallback([this](const std::string& json) { tracking_.update(json); });
         client_.setControlCallback([this](const std::string& json) {
