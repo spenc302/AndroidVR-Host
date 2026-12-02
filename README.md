@@ -37,9 +37,9 @@ Do not reverse these roles. Downstream Quest charging and the complete physical 
 
 1. Build and install both Android apps using [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md).
 2. Start the Quest client and connect over Wi-Fi or the phone-host USB tunnel.
-3. Start the synthetic stereo test stream.
+3. Start user-consented phone screen mirroring for 2D Android apps, or start the synthetic stereo test stream for diagnostics.
 4. Verify Quest presentation and reverse tracking transport when device testing is authorized.
 
-The diagnostic chart is only a transport/display test source, not a game.
+The diagnostic chart is only a transport/display test source, not a game. Screen mirroring shows ordinary Android apps as mono 2D content; it does not make them stereoscopic VR applications.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ANDROID_HOST_RUNTIME.md](docs/ANDROID_HOST_RUNTIME.md) and [docs/ROADMAP.md](docs/ROADMAP.md). No Windows PC build, PC capture host or GitHub Actions run is required for the product runtime.
