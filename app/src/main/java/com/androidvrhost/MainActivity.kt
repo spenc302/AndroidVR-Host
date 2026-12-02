@@ -10,6 +10,9 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import com.flyfishxu.kadb.usb.KadbUsb
+import com.flyfishxu.kadb.cert.KadbCert
+import com.flyfishxu.kadb.cert.OkioFilePrivateKeyStore
+import okio.Path.Companion.toPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import android.os.Bundle
@@ -227,6 +230,10 @@ class MainActivity : Activity() {
         Thread({
             val result = runCatching {
                 runBlocking(Dispatchers.IO) {
+                    KadbCert.configure(
+                        OkioFilePrivateKeyStore(filesDir.resolve("androidvr-adbkey.pem").absolutePath.toPath())
+                    )
+                    KadbCert.ensureReady()
                     val adb = KadbUsb.create(applicationContext, device)
                     adbSession = adb
                     try {
