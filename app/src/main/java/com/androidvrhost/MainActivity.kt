@@ -46,6 +46,7 @@ import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
 import com.androidvrhost.media.UsbTunnelClient
 import com.androidvrhost.media.EncodedAccessUnit
+import com.androidvrhost.runtime.IRuntimeSessionCallback
 import com.androidvrhost.runtime.IScreenCaptureControl
 import com.androidvrhost.runtime.ScreenCaptureService
 import com.androidvrhost.runtime.IRuntimeSession
@@ -94,9 +95,15 @@ class MainActivity : Activity() {
             refresh()
         }
     }
+    private val runtimeCallback = object : IRuntimeSessionCallback.Stub() {
+        override fun onHapticRequest(hand: String, amplitude: Float, durationNs: Long, frequencyHz: Float) {
+            sendHapticToQuest(hand, amplitude, durationNs, frequencyHz)
+        }
+    }
     private val runtimeServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             runtimeSession = IRuntimeSession.Stub.asInterface(service)
+            runCatching { runtimeSession?.registerCallback(runtimeCallback) }
             lastMessage = "Android-native Binder runtime service connected."
             refresh()
         }
@@ -549,6 +556,24 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun sendHapticToQuest(hand: String, amplitude: Float, durationNs: Long, frequencyHz: Float) {
+        val command = JSONObject()
+            .put("type", "haptic")
+            .put("hand", hand)
+            .put("amplitude", amplitude)
+            .put("duration_ns", durationNs)
+            .put("frequency_hz", frequencyHz)
+            .toString()
+        val usbSent = usbTunnelClient?.sendControl(command) == true
+        val wifiSent = !usbSent && (wifiServer?.sendControlMessage(JSONObject(command)) == true)
+        if (!usbSent && !wifiSent) {
+            runOnUiThread {
+                lastMessage = "Haptic request queued, but no Quest control route is connected."
+                refresh()
+            }
+        }
+    }
+
     private fun bindRuntimeSessionService() {
         if (runtimeServiceBound) return
         runtimeServiceBound = bindService(
@@ -883,6 +908,7 @@ class MainActivity : Activity() {
         trackingServer = null
         mediaServer?.stop()
         mediaServer = null
+        runCatching { runtimeSession?.unregisterCallback(runtimeCallback) }
         if (runtimeServiceBound) {
             unbindService(runtimeServiceConnection)
             runtimeServiceBound = false
