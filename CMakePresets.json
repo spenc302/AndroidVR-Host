@@ -8,7 +8,7 @@
   "configurePresets": [
     {
       "name": "colab-linux-transport",
-      "displayName": "Colab Linux transport-only build",
+      "displayName": "Colab portable legacy-transport utility (not product runtime)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/colab-linux",
       "cacheVariables": {
@@ -19,7 +19,7 @@
     },
     {
       "name": "colab-mingw-transport",
-      "displayName": "Colab Windows cross-compiled transport-only build",
+      "displayName": "Colab Windows-ABI legacy-transport utility (not product runtime)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/colab-mingw",
       "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-x86_64.cmake",
@@ -28,20 +28,6 @@
         "ANDROIDVR_ENABLE_MEDIA_FOUNDATION": "OFF",
         "ANDROIDVR_ENABLE_OPENVR": "OFF",
         "ANDROIDVR_ENABLE_OCULUS_PC": "OFF"
-      }
-    },
-    {
-      "name": "windows-openvr",
-      "displayName": "Native Windows SteamVR virtual HMD driver",
-      "generator": "Visual Studio 17 2022",
-      "architecture": "x64",
-      "binaryDir": "${sourceDir}/build/windows-openvr",
-      "cacheVariables": {
-        "ANDROIDVR_ENABLE_MEDIA_FOUNDATION": "ON",
-        "ANDROIDVR_ENABLE_OPENVR": "ON",
-        "ANDROIDVR_ENABLE_OCULUS_PC": "OFF",
-        "ANDROIDVR_BUILD_TESTS": "ON",
-        "ANDROIDVR_OPENVR_SDK_ROOT": "$env{ANDROIDVR_OPENVR_SDK_ROOT}"
       }
     }
   ],
@@ -53,11 +39,6 @@
     {
       "name": "colab-mingw-transport",
       "configurePreset": "colab-mingw-transport"
-    },
-    {
-      "name": "windows-openvr-release",
-      "configurePreset": "windows-openvr",
-      "configuration": "Release"
     }
   ]
 }
