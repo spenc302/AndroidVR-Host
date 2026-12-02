@@ -699,8 +699,6 @@ class MainActivity : Activity() {
 
         try {
             val metrics = resources.displayMetrics
-            val scale = minOf(TEST_WIDTH.toFloat() / metrics.widthPixels,
-                TEST_HEIGHT.toFloat() / metrics.heightPixels)
             val sourceWidth = metrics.widthPixels.coerceAtLeast(2)
             val sourceHeight = metrics.heightPixels.coerceAtLeast(2)
             val scale = minOf(TEST_WIDTH.toFloat() / sourceWidth, TEST_HEIGHT.toFloat() / sourceHeight)
