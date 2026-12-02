@@ -2,6 +2,7 @@ package com.androidvrhost.media
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Bundle
 import android.media.MediaCodecInfo
 import android.os.Build
 import android.view.Surface
@@ -115,6 +116,17 @@ class H264SurfaceEncoder(
 
     fun signalEndOfInput() {
         codec?.signalEndOfInputStream()
+    }
+
+    fun requestKeyFrame() {
+        if (!running) return
+        try {
+            codec?.setParameters(Bundle().apply {
+                putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+            })
+        } catch (_: Exception) {
+            // Some hardware encoders do not support runtime sync-frame requests.
+        }
     }
 
     fun stop() {
