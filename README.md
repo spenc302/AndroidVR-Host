@@ -7,7 +7,7 @@ The Android phone is the compute host. Quest is the stereo display, tracking and
 ## Product architecture
 
 - **Phone execution:** Discover and launch installed Android apps through the native app library. Android-native apps do not require Winlator. Windows PCVR compatibility is optional and separate, with substantial per-game/API/driver/GPU constraints.
-- **Shared XR session:** An app-private Android Binder/AIDL coordinator provides lifecycle, freshness-checked Quest tracking, view configuration, normalized controller action states, yaw recentering and haptic dispatch. It is not yet an OpenXR runtime or compositor.
+- **Shared XR session:** A foreground Android Binder/AIDL coordinator provides lifecycle, freshness-checked Quest tracking, per-eye view configuration/poses, normalized controller action states, yaw recentering and haptic dispatch. It is not yet an OpenXR runtime or compositor.
 - **API adapters:** OpenXR is the first planned end-to-end adapter. OpenVR and Oculus PC API compatibility are later, separate targets.
 - **Phone media:** The current sources are a synthetic stereo diagnostic stream and a consent-based mono screen mirror. Capturing real left/right application eye images and encoding them with MediaCodec remains to be implemented.
 - **Quest client:** A native Quest app uses Quest OpenXR for stereo presentation, decodes incoming video and sends head, controller and supported hand tracking to the phone.
@@ -15,7 +15,7 @@ The Android phone is the compute host. Quest is the stereo display, tracking and
 
 ## Source snapshot
 
-- Quest client: native OpenXR session, stereo swapchains, H.264 decode-to-texture, controller and hand-joint sampling.
+- Quest client: native OpenXR session, stereo swapchains, H.264 decode-to-texture, per-frame predicted timing, controller and hand-joint sampling.
 - Android host: Wi-Fi sockets and phone-hosted USB ADB tunnel foundations.
 - Media: Android MediaCodec encoder and synthetic packed-stereo diagnostic source.
 - Android app library: native installed-app discovery, OpenXR immersive-category detection, search and launch. App discovery does not guarantee immersive compatibility.
