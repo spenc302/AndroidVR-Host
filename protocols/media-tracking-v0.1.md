@@ -20,7 +20,7 @@ Initial codec target: H.264, subject to hardware encoder/decoder support tests. 
 
 Each encoded access unit is associated with session_id, monotonically increasing frame_id, capture_time_ns in the sender's monotonic clock domain, presentation_time_ns after clock-offset conversion, eye (left, right, or packed_stereo), width, height, codec, keyframe, payload byte length and optional color-space metadata.
 
-The first implementation should use one encoded access unit per eye per frame, with matching frame IDs and presentation timestamps. Do not assume left/right frames arrive in network order; pair by frame ID. A packed-stereo mode may be negotiated later if the Quest decoder path supports it.
+The initial bring-up implementation uses one encoded access unit containing packed side-by-side stereo: left eye in the left half and right eye in the right half. A later mode may send separate per-eye access units with matching frame IDs and presentation timestamps. Receivers must not assume left/right frames arrive in network order; pair separate-eye frames by frame ID.
 
 Binary packet envelope (network byte order):
 - 4 bytes magic: AVRM
