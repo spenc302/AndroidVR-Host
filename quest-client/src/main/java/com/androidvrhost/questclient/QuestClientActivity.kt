@@ -267,14 +267,21 @@ class QuestClientActivity : Activity() {
         setStatus("Connecting to media preview at $host:$MEDIA_PORT…")
         mediaExecutor.execute {
             var decoder: H264SurfaceDecoder? = null
+            var decoderWidth = 0
+            var decoderHeight = 0
             try {
                 client.readLoop(host, MEDIA_PORT) { frame ->
-                    val active = decoder ?: H264SurfaceDecoder(
-                        frame.width, frame.height, mediaSurfaceView.holder.surface
-                    ).also {
-                        it.start()
-                        decoder = it
+                    if (decoder == null || decoderWidth != frame.width || decoderHeight != frame.height) {
+                        decoder?.stop()
+                        val replacement = H264SurfaceDecoder(
+                            frame.width, frame.height, mediaSurfaceView.holder.surface
+                        )
+                        replacement.start()
+                        decoder = replacement
+                        decoderWidth = frame.width
+                        decoderHeight = frame.height
                     }
+                    val active = checkNotNull(decoder)
                     if (!active.queueAccessUnit(frame)) {
                         Thread.sleep(2)
                         active.queueAccessUnit(frame)
