@@ -286,8 +286,8 @@ class QuestClientActivity : Activity() {
 
     private fun startImmersiveSession() {
         val host = addressInput.text.toString().trim()
-        if (host.isBlank()) {
-            setStatus("Enter the phone's IP address first. Tracking is sent to port 47779.")
+        if (!usbTunnelConnected && host.isBlank()) {
+            setStatus("Enter the phone's IP address, or connect the USB tunnel first.")
             return
         }
         if (mediaRunning) {
@@ -484,12 +484,17 @@ class QuestClientActivity : Activity() {
             xrDecoder = null
         }
         xrFrameAvailable.set(false)
-        mediaExecutor.execute {
+        val releaseSurfaces = {
             try { xrVideoSurface?.release() } catch (_: Exception) {}
             try { xrSurfaceTexture?.release() } catch (_: Exception) {}
             xrVideoSurface = null
             xrSurfaceTexture = null
             xrDecoder = null
+        }
+        try {
+            mediaExecutor.execute { releaseSurfaces() }
+        } catch (_: Exception) {
+            releaseSurfaces()
         }
         setStatus("OpenXR session stopped.")
     }
