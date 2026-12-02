@@ -9,17 +9,9 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <openvr.h>
+#include "StereoFrame.h"
 
 namespace androidvr {
-
-struct OwnedStereoTextureFrame {
-    std::vector<std::uint8_t> pixels;
-    std::uint32_t width = 0;   // packed side-by-side width
-    std::uint32_t height = 0;
-    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
-    std::uint64_t frameId = 0;
-    std::uint64_t presentationTimeNs = 0;
-};
 
 /**
  * Reads the SteamVR compositor's undistorted per-eye D3D11 mirror textures.
