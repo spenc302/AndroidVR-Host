@@ -25,10 +25,10 @@ class MediaTcpClient {
     fun readLoop(host: String, port: Int = DEFAULT_PORT, onFrame: (VideoAccessUnit) -> Unit) {
         val connection = Socket()
         socket = connection
-        connection.tcpNoDelay = true
-        connection.connect(InetSocketAddress(host, port), 5_000)
-        val input = DataInputStream(BufferedInputStream(connection.getInputStream()))
         try {
+            connection.tcpNoDelay = true
+            connection.connect(InetSocketAddress(host, port), 5_000)
+            val input = DataInputStream(BufferedInputStream(connection.getInputStream()))
             while (!connection.isClosed) {
                 val magic = input.readInt()
                 require(magic == MAGIC) { "Invalid media packet magic" }
