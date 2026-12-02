@@ -43,6 +43,20 @@ struct Swapchain {
     std::vector<XrSwapchainImageOpenGLESKHR> images;
 };
 
+struct ControllerActions {
+    XrActionSet set{XR_NULL_HANDLE};
+    XrAction gripPose{XR_NULL_HANDLE};
+    XrAction trigger{XR_NULL_HANDLE};
+    XrAction squeeze{XR_NULL_HANDLE};
+    XrAction thumbstick{XR_NULL_HANDLE};
+    XrAction primary{XR_NULL_HANDLE};
+    XrAction secondary{XR_NULL_HANDLE};
+    XrAction menu{XR_NULL_HANDLE};
+    XrAction stickClick{XR_NULL_HANDLE};
+    XrPath hands[2]{XR_NULL_PATH, XR_NULL_PATH};
+    XrSpace gripSpaces[2]{XR_NULL_HANDLE, XR_NULL_HANDLE};
+};
+
 struct EglState {
     EGLDisplay display{EGL_NO_DISPLAY};
     EGLConfig config{nullptr};
@@ -205,9 +219,116 @@ void appendQuaternion(std::ostringstream& out, const XrQuaternionf& q) {
     out << "[" << q.x << "," << q.y << "," << q.z << "," << q.w << "]";
 }
 
+XrPath makePath(XrInstance instance, const char* value) {
+    XrPath path = XR_NULL_PATH;
+    xrStringToPath(instance, value, &path);
+    return path;
+}
+
+XrAction makeAction(XrInstance instance, XrActionSet set, XrActionType type,
+                    const char* name, const char* localized,
+                    const XrPath* hands, uint32_t handCount) {
+    XrActionCreateInfo info{XR_TYPE_ACTION_CREATE_INFO};
+    std::strncpy(info.actionName, name, XR_MAX_ACTION_NAME_SIZE - 1);
+    std::strncpy(info.localizedActionName, localized, XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
+    info.actionType = type;
+    info.countSubactionPaths = handCount;
+    info.subactionPaths = hands;
+    XrAction action = XR_NULL_HANDLE;
+    if (XR_FAILED(xrCreateAction(set, &info, &action))) return XR_NULL_HANDLE;
+    return action;
+}
+
+bool createControllerActions(XrInstance instance, XrSession session, ControllerActions& input) {
+    input.hands[0] = makePath(instance, "/user/hand/left");
+    input.hands[1] = makePath(instance, "/user/hand/right");
+    XrActionSetCreateInfo setInfo{XR_TYPE_ACTION_SET_CREATE_INFO};
+    std::strncpy(setInfo.actionSetName, "androidvr_input", XR_MAX_ACTION_SET_NAME_SIZE - 1);
+    std::strncpy(setInfo.localizedActionSetName, "AndroidVR Input", XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE - 1);
+    setInfo.priority = 0;
+    if (XR_FAILED(xrCreateActionSet(instance, &setInfo, &input.set))) return false;
+
+    input.gripPose = makeAction(instance, input.set, XR_ACTION_TYPE_POSE_INPUT,
+        "grip_pose", "Grip Pose", input.hands, 2);
+    input.trigger = makeAction(instance, input.set, XR_ACTION_TYPE_FLOAT_INPUT,
+        "trigger", "Trigger", input.hands, 2);
+    input.squeeze = makeAction(instance, input.set, XR_ACTION_TYPE_FLOAT_INPUT,
+        "squeeze", "Squeeze", input.hands, 2);
+    input.thumbstick = makeAction(instance, input.set, XR_ACTION_TYPE_VECTOR2F_INPUT,
+        "thumbstick", "Thumbstick", input.hands, 2);
+    input.primary = makeAction(instance, input.set, XR_ACTION_TYPE_BOOLEAN_INPUT,
+        "primary", "Primary Button", input.hands, 2);
+    input.secondary = makeAction(instance, input.set, XR_ACTION_TYPE_BOOLEAN_INPUT,
+        "secondary", "Secondary Button", input.hands, 2);
+    input.menu = makeAction(instance, input.set, XR_ACTION_TYPE_BOOLEAN_INPUT,
+        "menu", "Menu Button", input.hands, 2);
+    input.stickClick = makeAction(instance, input.set, XR_ACTION_TYPE_BOOLEAN_INPUT,
+        "stick_click", "Thumbstick Click", input.hands, 2);
+
+    const XrPath profile = makePath(instance, "/interaction_profiles/oculus/touch_controller");
+    std::vector<XrActionSuggestedBinding> bindings;
+    auto add = [&](XrAction action, const char* path) {
+        if (action != XR_NULL_HANDLE) bindings.push_back({action, makePath(instance, path)});
+    };
+    add(input.gripPose, "/user/hand/left/input/grip/pose");
+    add(input.gripPose, "/user/hand/right/input/grip/pose");
+    add(input.trigger, "/user/hand/left/input/trigger/value");
+    add(input.trigger, "/user/hand/right/input/trigger/value");
+    add(input.squeeze, "/user/hand/left/input/squeeze/value");
+    add(input.squeeze, "/user/hand/right/input/squeeze/value");
+    add(input.thumbstick, "/user/hand/left/input/thumbstick");
+    add(input.thumbstick, "/user/hand/right/input/thumbstick");
+    add(input.primary, "/user/hand/left/input/x/click");
+    add(input.primary, "/user/hand/right/input/a/click");
+    add(input.secondary, "/user/hand/left/input/y/click");
+    add(input.secondary, "/user/hand/right/input/b/click");
+    add(input.menu, "/user/hand/left/input/menu/click");
+    add(input.stickClick, "/user/hand/left/input/thumbstick/click");
+    add(input.stickClick, "/user/hand/right/input/thumbstick/click");
+    XrInteractionProfileSuggestedBinding suggested{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+    suggested.interactionProfile = profile;
+    suggested.countSuggestedBindings = static_cast<uint32_t>(bindings.size());
+    suggested.suggestedBindings = bindings.data();
+    xrSuggestInteractionProfileBindings(instance, &suggested);
+
+    XrSessionActionSetsAttachInfo attach{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+    attach.countActionSets = 1;
+    attach.actionSets = &input.set;
+    if (XR_FAILED(xrAttachSessionActionSets(session, &attach))) return false;
+
+    for (int hand = 0; hand < 2; ++hand) {
+        XrActionSpaceCreateInfo spaceInfo{XR_TYPE_ACTION_SPACE_CREATE_INFO};
+        spaceInfo.action = input.gripPose;
+        spaceInfo.subactionPath = input.hands[hand];
+        spaceInfo.poseInActionSpace.orientation.w = 1.0f;
+        if (input.gripPose != XR_NULL_HANDLE)
+            xrCreateActionSpace(session, &spaceInfo, &input.gripSpaces[hand]);
+    }
+    return true;
+}
+
+void destroyControllerActions(ControllerActions& input) {
+    for (auto& space : input.gripSpaces) {
+        if (space != XR_NULL_HANDLE) xrDestroySpace(space);
+        space = XR_NULL_HANDLE;
+    }
+    if (input.set != XR_NULL_HANDLE) xrDestroyActionSet(input.set);
+    input.set = XR_NULL_HANDLE;
+}
+
+void syncControllerActions(XrSession session, const ControllerActions& input) {
+    if (input.set == XR_NULL_HANDLE) return;
+    XrActiveActionSet active{input.set, XR_NULL_PATH};
+    XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
+    sync.countActiveActionSets = 1;
+    sync.activeActionSets = &active;
+    xrSyncActions(session, &sync);
+}
+
 std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
                          PFN_xrLocateHandJointsEXT locateHands,
-                         XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker) {
+                         XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker,
+                         const ControllerActions& controllers) {
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
     std::ostringstream out;
@@ -260,6 +381,61 @@ std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
             out << "}";
         }
         out << "}";
+    }
+    out << "},\"controllers\":{";
+    for (int hand = 0; hand < 2; ++hand) {
+        if (hand) out << ",";
+        out << (hand == 0 ? "\"left\":" : "\"right\":");
+        XrActionStateGetInfo getInfo{XR_TYPE_ACTION_STATE_GET_INFO};
+        getInfo.subactionPath = controllers.hands[hand];
+        XrActionStatePose poseState{XR_TYPE_ACTION_STATE_POSE};
+        if (controllers.gripPose != XR_NULL_HANDLE) {
+            getInfo.action = controllers.gripPose;
+            xrGetActionStatePose(XR_NULL_HANDLE, &getInfo, &poseState);
+        }
+        XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION};
+        bool poseValid = false;
+        if (controllers.gripSpaces[hand] != XR_NULL_HANDLE) {
+            XrResult poseResult = xrLocateSpace(controllers.gripSpaces[hand], localSpace, time, &grip);
+            poseValid = XR_SUCCEEDED(poseResult) &&
+                (grip.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
+                (grip.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
+        }
+        auto readFloat = [&](XrAction action) {
+            XrActionStateFloat state{XR_TYPE_ACTION_STATE_FLOAT};
+            if (action != XR_NULL_HANDLE) {
+                getInfo.action = action;
+                xrGetActionStateFloat(XR_NULL_HANDLE, &getInfo, &state);
+            }
+            return state.isActive ? state.currentState : 0.0f;
+        };
+        auto readBool = [&](XrAction action) {
+            XrActionStateBoolean state{XR_TYPE_ACTION_STATE_BOOLEAN};
+            if (action != XR_NULL_HANDLE) {
+                getInfo.action = action;
+                xrGetActionStateBoolean(XR_NULL_HANDLE, &getInfo, &state);
+            }
+            return state.isActive && state.currentState;
+        };
+        XrActionStateVector2f stick{XR_TYPE_ACTION_STATE_VECTOR2F};
+        if (controllers.thumbstick != XR_NULL_HANDLE) {
+            getInfo.action = controllers.thumbstick;
+            xrGetActionStateVector2f(XR_NULL_HANDLE, &getInfo, &stick);
+        }
+        out << "{\"pose_valid\":" << (poseValid ? "true" : "false")
+            << ",\"position\":";
+        appendVector(out, grip.pose.position);
+        out << ",\"orientation\":";
+        appendQuaternion(out, grip.pose.orientation);
+        out << ",\"trigger\":" << readFloat(controllers.trigger)
+            << ",\"squeeze\":" << readFloat(controllers.squeeze)
+            << ",\"stick\":[" << (stick.isActive ? stick.currentState.x : 0.0f)
+            << "," << (stick.isActive ? stick.currentState.y : 0.0f) << "]"
+            << ",\"primary\":" << (readBool(controllers.primary) ? "true" : "false")
+            << ",\"secondary\":" << (readBool(controllers.secondary) ? "true" : "false")
+            << ",\"menu\":" << (readBool(controllers.menu) ? "true" : "false")
+            << ",\"stick_click\":" << (readBool(controllers.stickClick) ? "true" : "false")
+            << "}";
     }
     out << "}}";
     return out.str();
@@ -494,6 +670,10 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         }
     }
 
+    ControllerActions controllerActions;
+    const bool controllerInputReady = createControllerActions(instance, session, controllerActions);
+    (void)controllerInputReady;
+
     GLuint program = createVideoProgram();
     GLuint framebuffer = 0;
     glGenFramebuffers(1, &framebuffer);
@@ -572,6 +752,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
 
         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+        syncControllerActions(session, controllerActions);
         result = xrWaitFrame(session, &waitInfo, &frameState);
         if (XR_FAILED(result)) break;
         XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
@@ -684,7 +865,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
         const auto now = std::chrono::steady_clock::now();
         if (trackingFd >= 0 && now - lastTrackingSend >= std::chrono::milliseconds(33)) {
             const std::string sample = trackingJson(viewSpace, localSpace,
-                frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker);
+                frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
+                controllerActions);
             const std::string line = sample + "\n";
             const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
             (void)sent;
@@ -694,6 +876,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
 
     if (sessionRunning) xrEndSession(session);
     if (trackingFd >= 0) close(trackingFd);
+    destroyControllerActions(controllerActions);
     if (leftTracker && destroyHandTracker) destroyHandTracker(leftTracker);
     if (rightTracker && destroyHandTracker) destroyHandTracker(rightTracker);
     if (videoTexture) glDeleteTextures(1, &videoTexture);
