@@ -283,7 +283,7 @@ public:
             !info->backbufferTextureHandle || stopping_.load()) return;
         HANDLE duplicate = nullptr;
         if (!DuplicateHandle(GetCurrentProcess(),
-            static_cast<HANDLE>(info->backbufferTextureHandle), GetCurrentProcess(),
+            reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(info->backbufferTextureHandle)), GetCurrentProcess(),
             &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
 
         std::lock_guard<std::mutex> lock(queueMutex_);
