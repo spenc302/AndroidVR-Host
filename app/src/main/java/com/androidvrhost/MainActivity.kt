@@ -28,6 +28,7 @@ import com.androidvrhost.transport.TrackingTcpServer
 import com.androidvrhost.media.MediaTcpServer
 import com.androidvrhost.media.PhoneMediaPipeline
 import com.androidvrhost.media.StereoTestPatternRenderer
+import com.androidvrhost.media.UsbTunnelClient
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -42,6 +43,9 @@ class MainActivity : Activity() {
     private var mediaServer: MediaTcpServer? = null
     private var mediaPipeline: PhoneMediaPipeline? = null
     private var testPatternRenderer: StereoTestPatternRenderer? = null
+    @Volatile private var usbTunnelClient: UsbTunnelClient? = null
+    @Volatile private var usbTunnelRunning = false
+    private var usbAdbThread: Thread? = null
     private val usbPermissionAction by lazy { "$"+"packageName.USB_PERMISSION" }
     private var usbReceiverRegistered = false
     private val usbPermissionReceiver = object : BroadcastReceiver() {
@@ -132,6 +136,7 @@ class MainActivity : Activity() {
             text = "Stop host"
             setOnClickListener {
                 stopStereoTestStream()
+                stopUsbTunnel()
                 wifiServer?.stop()
                 wifiServer = null
                 trackingServer?.stop()
@@ -210,7 +215,13 @@ class MainActivity : Activity() {
     }
 
     private fun probeUsbAdb(device: UsbDevice) {
-        lastMessage = "ADB USB interface found. Authenticating with Quest…"
+        if (usbTunnelRunning) {
+            lastMessage = "ADB USB tunnel is already running."
+            refresh()
+            return
+        }
+        usbTunnelRunning = true
+        lastMessage = "ADB USB interface found. Authenticating and forwarding the Quest tunnel…"
         refresh()
         Thread({
             val result = runCatching {
@@ -220,19 +231,54 @@ class MainActivity : Activity() {
                         check(response.exitCode == 0) {
                             "ADB shell failed ($"+"{response.exitCode}): $"+"{response.output}"
                         }
+                        val forward = adb.tcpForward(
+                            hostPort = UsbTunnelClient.DEFAULT_PORT,
+                            targetPort = UsbTunnelClient.DEFAULT_PORT
+                        )
+                        try {
+                            val tunnel = UsbTunnelClient(
+                                onTracking = { sample ->
+                                    runOnUiThread {
+                                        lastMessage = "USB tracking sample received (" + sample.length + " bytes)."
+                                        refresh()
+                                    }
+                                },
+                                onStatus = { message ->
+                                    runOnUiThread { lastMessage = message; refresh() }
+                                }
+                            )
+                            tunnel.connect()
+                            usbTunnelClient = tunnel
+                            runOnUiThread {
+                                lastMessage = "ADB authenticated and USB tunnel connected. " +
+                                    "Start the stereo test stream to send H.264 to Quest."
+                                refresh()
+                            }
+                            while (usbTunnelRunning && !Thread.currentThread().isInterrupted) {
+                                Thread.sleep(500)
+                            }
+                            tunnel.close()
+                            if (usbTunnelClient === tunnel) usbTunnelClient = null
+                        } finally {
+                            forward.close()
+                        }
                         response.output.trim().ifBlank { "ADB shell connected." }
                     }
                 }
             }
             runOnUiThread {
+                usbTunnelRunning = false
                 lastMessage = result.fold(
-                    onSuccess = { "ADB over USB authenticated successfully. Quest response: $it. " +
-                        "Direct ADB USB is now integrated; persistent media/control forwarding is next." },
-                    onFailure = { "ADB USB connection failed: $"+"{it.message ?: it.javaClass.simpleName}" }
+                    onSuccess = { "ADB USB tunnel closed. Quest response: $it" },
+                    onFailure = { "ADB USB tunnel failed: $"+"{it.message ?: it.javaClass.simpleName}" }
                 )
                 refresh()
             }
-        }, "AndroidVR-USB-ADB-Probe").apply { isDaemon = true; start() }
+        }, "AndroidVR-USB-ADB-Tunnel").apply {
+            isDaemon = true
+            usbAdbThread = this
+            start()
+        }
     }
 
     private fun startStereoTestStream() {
@@ -255,6 +301,9 @@ class MainActivity : Activity() {
                 frameRate = 60,
                 onError = { message ->
                     runOnUiThread { lastMessage = "H.264 pipeline error: $message"; refresh() }
+                },
+                onEncodedAccessUnit = { unit, width, height, frameId ->
+                    usbTunnelClient?.sendVideo(unit, width, height, frameId)
                 }
             )
             val encoderSurface = pipeline.start()
@@ -282,6 +331,14 @@ class MainActivity : Activity() {
         testPatternRenderer = null
         mediaPipeline?.stop()
         mediaPipeline = null
+    }
+
+    private fun stopUsbTunnel() {
+        usbTunnelRunning = false
+        usbTunnelClient?.close()
+        usbTunnelClient = null
+        usbAdbThread?.interrupt()
+        usbAdbThread = null
     }
 
     private fun startSelectedTransport() {
@@ -361,6 +418,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopStereoTestStream()
+        stopUsbTunnel()
         wifiServer?.stop()
         wifiServer = null
         trackingServer?.stop()
