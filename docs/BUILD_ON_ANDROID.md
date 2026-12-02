@@ -1,6 +1,6 @@
 # Building AndroidVR Host on Android
 
-This repository now targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion also requires Android NDK and CMake 3.22.1 for native OpenXR/GLES code.
+This repository now targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion pins Android NDK 28.2.13676358 and CMake 3.22.1 for native OpenXR/GLES code. The project opts out of AGP's built-in Kotlin and new DSL because it applies the external Kotlin Android plugin explicitly.
 
 ## Import and sync
 
@@ -8,8 +8,8 @@ This repository now targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and A
 2. Clone https://github.com/spenc302/AndroidVR-Host.
 3. Open the repository root (the folder containing settings.gradle.kts).
 4. Install Android SDK Platform 36 and Build Tools through the SDK manager.
-5. Install Android NDK and CMake 3.22.1.
-6. Use Gradle 9.6.0 when prompted. The repository pins this version in gradle/wrapper/gradle-wrapper.properties.
+5. Install Android NDK 28.2.13676358 and CMake 3.22.1.
+6. Use Gradle 9.6.0 when prompted. The repository pins this version in gradle/wrapper/gradle-wrapper.properties. If your mobile IDE cannot launch a wrapper because wrapper launcher files are not present, select its installed Gradle 9.6.0 distribution for project sync and task execution.
 7. Allow Maven Central dependencies to download, including Khronos OpenXR 1.1.65, Kadb Android 2.1.5 and coroutines 1.11.0.
 
 ## Build phone host
