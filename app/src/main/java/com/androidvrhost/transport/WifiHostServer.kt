@@ -1,6 +1,7 @@
 package com.androidvrhost.transport
 
 import org.json.JSONObject
+import android.os.SystemClock
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
@@ -15,7 +16,8 @@ import java.net.SocketException
  * and media transport are not part of this milestone yet.
  */
 class WifiHostServer(
-    private val onStatus: (String) -> Unit
+    private val onStatus: (String) -> Unit,
+    private val onClockSync: (questMinusHostOffsetNs: Long, roundTripNs: Long) -> Unit = { _, _ -> }
 ) {
     @Volatile private var running = false
     @Volatile private var serverSocket: ServerSocket? = null
@@ -83,16 +85,29 @@ class WifiHostServer(
             onStatus("Connected to $clientName · control channel active")
 
             while (running && !socket.isClosed) {
+                val hostSendNs = SystemClock.elapsedRealtimeNanos()
                 send(output, JSONObject()
                     .put("type", "ping")
-                    .put("timestamp_ms", System.currentTimeMillis()))
+                    .put("timestamp_ms", System.currentTimeMillis())
+                    .put("host_send_ns", hostSendNs))
                 val line = input.readLine() ?: throw SocketException("Quest connection closed")
                 val message = JSONObject(line)
                 when (message.optString("type")) {
-                    "pong" -> onStatus("Connected to $clientName · heartbeat OK")
+                    "pong" -> {
+                        val echoedHostSendNs = message.optLong("host_send_ns", -1L)
+                        val questTimeNs = message.optLong("quest_time_ns", -1L)
+                        val hostReceiveNs = SystemClock.elapsedRealtimeNanos()
+                        if (echoedHostSendNs == hostSendNs && questTimeNs >= 0L && hostReceiveNs >= hostSendNs) {
+                            val roundTripNs = hostReceiveNs - hostSendNs
+                            val hostMidpointNs = hostSendNs + roundTripNs / 2L
+                            onClockSync(questTimeNs - hostMidpointNs, roundTripNs)
+                        }
+                        onStatus("Connected to " + clientName + " · heartbeat and clock sync OK")
+                    }
                     "goodbye" -> return
-                    else -> onStatus("Connected to $clientName · received " + message.optString("type", "unknown"))
+                    else -> onStatus("Connected to " + clientName + " · received " + message.optString("type", "unknown"))
                 }
+                Thread.sleep(1_000L)
             }
         } finally {
             if (activeOutput === output) activeOutput = null
