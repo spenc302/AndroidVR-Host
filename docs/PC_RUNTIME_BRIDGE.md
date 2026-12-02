@@ -46,3 +46,8 @@ These adapters require their respective Windows SDK/runtime dependencies and nee
 - The phone ingress is one-client-at-a-time and uses unauthenticated TCP.
 - Frame clock synchronization, color-space negotiation, keyframe recovery and latency control are not implemented.
 - Do not expose TCP 47780 to the public internet.
+
+
+## Virtual PC headset requirement
+
+The PC-side transport alone does not make a headset available to the PC runtime. The intended shared SteamVR path also needs a virtual HMD/controller driver and an IVRVirtualDisplay device to receive the final composited backbuffer. The driver package manifest groundwork is in pc-host/openvr-driver, but the actual driver DLL and pose/input implementation are not yet present. OpenXR games can use this route only when SteamVR is selected as the active OpenXR runtime. Native Oculus PC runtime applications need a separate runtime integration.
