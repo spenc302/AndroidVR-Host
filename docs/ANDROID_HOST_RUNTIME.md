@@ -17,7 +17,7 @@ Shared AndroidVR XR session service on phone
   |  ^ Quest tracking, actions and haptics
   |  |
   v  |
-Phone GPU eye-image capture + Android MediaCodec
+Phone MediaProjection mono screen mirror today; future per-eye app capture + Android MediaCodec
   |
   v
 Wi-Fi or phone-host USB transport
@@ -35,6 +35,8 @@ The Windows compatibility environment is an optional execution layer on the phon
 - Optional mono phone screen mirror: user-consented MediaProjection foreground capture.
 - Android host transport source: Wi-Fi and phone-host ADB USB tunnel.
 - Android MediaCodec stereo test encoder and synthetic chart.
+- User-consented MediaProjection mono screen capture with aspect-ratio-aware Quest rendering.
+- Bidirectional haptic command path from Binder service to Quest Touch controller output.
 - AVRM video and AVUT USB framing foundations.
 
 These components are source-level foundations and have not been end-to-end verified.
