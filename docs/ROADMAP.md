@@ -27,6 +27,7 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [x] Android MediaCodec synthetic stereo diagnostic stream
 - [x] User-consented mono phone-screen mirror source
 - [x] Clock offset estimation over Wi-Fi and USB
+- [x] Quest Wi-Fi tracking sender with bounded latest-sample queue and automatic reconnect
 - [ ] Verify USB topology, data flow and downstream power
 - [ ] Verify Wi-Fi/USB reconnect and simultaneous readiness
 - [ ] Add authenticated pairing, encryption, adaptive bitrate and robust frame pacing
