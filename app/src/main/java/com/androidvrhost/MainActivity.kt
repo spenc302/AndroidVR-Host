@@ -272,6 +272,7 @@ class MainActivity : Activity() {
                         try {
                             val tunnel = UsbTunnelClient(
                                 onTracking = { sample ->
+                                    pcFrameIngressServer?.sendTracking(sample)
                                     val now = System.currentTimeMillis()
                                     if (now - lastUsbTrackingUiUpdateMs >= 1_000L) {
                                         lastUsbTrackingUiUpdateMs = now
@@ -357,7 +358,9 @@ class MainActivity : Activity() {
             }.also { it.start() }
         }
         if (trackingServer == null) {
-            trackingServer = TrackingTcpServer { message ->
+            trackingServer = TrackingTcpServer(
+                onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
+            ) { message ->
                 runOnUiThread { lastMessage = message; refresh() }
             }.also { it.start() }
         }
