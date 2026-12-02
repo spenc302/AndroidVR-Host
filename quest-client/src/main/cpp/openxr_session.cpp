@@ -872,7 +872,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             if (trackingFd >= 0) {
                 const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
                 (void)sent;
-            } else if (host == "usb" && trackingCallback) {
+            }
+            if (trackingCallback) {
                 jstring value = env->NewStringUTF(sample.c_str());
                 env->CallVoidMethod(activity, trackingCallback, value);
                 env->DeleteLocalRef(value);
