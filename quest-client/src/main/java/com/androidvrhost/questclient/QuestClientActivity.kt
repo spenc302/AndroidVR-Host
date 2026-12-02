@@ -117,6 +117,10 @@ class QuestClientActivity : Activity() {
             setOnClickListener { connectMediaPreview() }
         })
         page.addView(Button(this).apply {
+            text = "Stop video receiver"
+            setOnClickListener { stopMediaReceiver() }
+        })
+        page.addView(Button(this).apply {
             text = "Start immersive OpenXR"
             setOnClickListener { startImmersiveSession() }
         })
@@ -263,6 +267,13 @@ class QuestClientActivity : Activity() {
         }
     }
 
+    private fun stopMediaReceiver() {
+        mediaRunning = false
+        mediaClient?.close()
+        mediaClient = null
+        setStatus("Video receiver stop requested.")
+    }
+
     private fun startImmersiveSession() {
         val host = addressInput.text.toString().trim()
         if (host.isBlank()) {
@@ -298,7 +309,10 @@ class QuestClientActivity : Activity() {
     }
 
     /** Called from the OpenXR render thread while its EGL context is current. */
+    @Synchronized
     fun onOpenXrVideoSurfaceCreated(textureId: Int): Surface {
+        try { xrDecoder?.stop() } catch (_: Exception) {}
+        xrDecoder = null
         val texture = SurfaceTexture(textureId)
         texture.setDefaultBufferSize(VIDEO_WIDTH, VIDEO_HEIGHT)
         texture.setOnFrameAvailableListener(
