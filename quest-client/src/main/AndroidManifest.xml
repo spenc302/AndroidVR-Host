@@ -10,6 +10,9 @@
         android:label="AndroidVR Client"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
+        <meta-data
+            android:name="com.oculus.handtracking.frequency"
+            android:value="HIGH" />
         <activity
             android:name=".QuestClientActivity"
             android:exported="true"
