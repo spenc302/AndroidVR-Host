@@ -1,19 +1,21 @@
 # Roadmap
 
 ## v0.1 — Foundation
-- [x] Android application scaffold and dashboard
+- [x] Android host application scaffold and dashboard
 - [x] Wi-Fi and USB transport contracts
 - [x] Versioned control-protocol draft
 - [x] OpenXR/OpenVR/Oculus compatibility boundaries
-- [ ] Build/install on RedMagic 8S Pro+
-- [ ] Quest companion client
-- [ ] Verified phone-to-Quest handshake
 
-## v0.2 — Connection
-- Wi-Fi discovery and authenticated control channel
-- USB topology investigation and supported transport path
-- Quest client connection screen
-- Latency and packet-loss diagnostics
+## v0.2 — Control connection prototype
+- [x] Separate Quest companion Android application
+- [x] Phone TCP listener on port 47777
+- [x] Manual host-IP connection from Quest
+- [x] Protocol v1.0 hello/ack/session-ready handshake
+- [x] Heartbeat ping/pong
+- [x] USB device enumeration diagnostics
+- [ ] Compile both APKs and install on target devices
+- [ ] Verify real phone-to-Quest handshake
+- [ ] Add authenticated pairing and encrypted transport
 
 ## v0.3 — Stereo test
 - Phone-rendered test scene
