@@ -1,0 +1,153 @@
+package com.androidvrhost.media
+
+import android.media.MediaCodec
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.ServerSocket
+import java.net.Socket
+
+/** Accepts packed-stereo H.264 access units from a Windows PC runtime bridge. */
+class PcFrameIngressServer(
+    private val port: Int = DEFAULT_PORT,
+    private val onFrame: (EncodedAccessUnit, Int, Int, Long) -> Unit,
+    private val onStatus: (String) -> Unit
+) {
+    @Volatile private var running = false
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var client: Socket? = null
+    private var worker: Thread? = null
+
+    fun start() {
+        if (running) return
+        running = true
+        worker = Thread({
+            try {
+                ServerSocket(port).use { listener ->
+                    server = listener
+                    onStatus("PC runtime bridge listening on TCP $port")
+                    while (running) {
+                        val accepted = listener.accept()
+                        client = accepted
+                        accepted.tcpNoDelay = true
+                        accepted.keepAlive = true
+                        try {
+                            val reader = BufferedReader(
+                                InputStreamReader(accepted.getInputStream(), Charsets.UTF_8)
+                            )
+                            val helloLine = reader.readLine() ?: error("PC bridge closed before hello")
+                            require(helloLine.length <= MAX_HELLO_CHARS) { "PC bridge hello too large" }
+                            val hello = JSONObject(helloLine)
+                            require(hello.optString("type") == "pc_runtime_hello") { "Unexpected PC bridge hello" }
+                            require(hello.optInt("protocol_major", -1) == 1) { "PC bridge protocol mismatch" }
+                            val backend = hello.optString("backend")
+                            require(backend in SUPPORTED_BACKENDS) { "Unsupported PC runtime backend: $backend" }
+                            require(hello.optString("codec") == "h264") { "Only H.264 PC input is currently supported" }
+                            require(hello.optString("eye_layout") == "packed_sbs") {
+                                "PC input must be packed side-by-side stereo"
+                            }
+                            val writer = OutputStreamWriter(BufferedOutputStream(accepted.getOutputStream()), Charsets.UTF_8)
+                            writer.write(JSONObject()
+                                .put("type", "pc_runtime_ready")
+                                .put("protocol_major", 1)
+                                .put("video_port", port)
+                                .put("backend", backend).toString())
+                            writer.write("\n")
+                            writer.flush()
+                            onStatus("PC runtime bridge connected: $backend")
+                            val input = DataInputStream(BufferedInputStream(accepted.getInputStream()))
+                            while (running && !accepted.isClosed) {
+                                val packet = readAvrmPacket(input)
+                                onFrame(packet.unit, packet.width, packet.height, packet.frameId)
+                            }
+                        } catch (error: Exception) {
+                            if (running) onStatus("PC runtime bridge disconnected: " +
+                                (error.message ?: "connection closed"))
+                        } finally {
+                            try { accepted.close() } catch (_: Exception) {}
+                            if (client === accepted) client = null
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                if (running) onStatus("PC runtime ingress error: " + (error.message ?: "unknown"))
+            } finally {
+                running = false
+                server = null
+            }
+        }, "AndroidVR-PC-Frame-Ingress").apply { isDaemon = true; start() }
+    }
+
+    private data class ParsedFrame(
+        val unit: EncodedAccessUnit,
+        val width: Int,
+        val height: Int,
+        val frameId: Long
+    )
+
+    private fun readAvrmPacket(input: DataInputStream): ParsedFrame {
+        val header = ByteArray(HEADER_BYTES)
+        input.readFully(header)
+        val packetHeader = DataInputStream(ByteArrayInputStream(header))
+        require(packetHeader.readInt() == AVRM_MAGIC) { "Invalid AVRM packet magic" }
+        require(packetHeader.readUnsignedByte() == VERSION) { "Unsupported AVRM version" }
+        require(packetHeader.readUnsignedByte() == CHANNEL_VIDEO) { "Unexpected AVRM channel" }
+        val flags = packetHeader.readUnsignedShort()
+        val payloadLength = packetHeader.readInt()
+        packetHeader.readLong()
+        require(payloadLength in VIDEO_METADATA_BYTES..MAX_PACKET_BYTES) { "Invalid AVRM payload length" }
+
+        val payload = ByteArray(payloadLength)
+        input.readFully(payload)
+        val metadata = DataInputStream(ByteArrayInputStream(payload))
+        val frameId = metadata.readLong()
+        val presentationTimeNs = metadata.readLong()
+        val width = metadata.readInt()
+        val height = metadata.readInt()
+        val eyeLayout = metadata.readUnsignedByte()
+        val codec = metadata.readUnsignedByte()
+        metadata.readUnsignedShort()
+        require(width > 0 && height > 0) { "Invalid PC frame dimensions" }
+        require(eyeLayout == EYE_PACKED_STEREO) { "PC bridge must send packed side-by-side stereo" }
+        require(codec == CODEC_H264) { "Unsupported PC video codec" }
+        val bytes = ByteArray(payloadLength - VIDEO_METADATA_BYTES)
+        metadata.readFully(bytes)
+        val codecFlags = (if ((flags and FLAG_CODEC_CONFIG) != 0)
+            MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0) or
+            (if ((flags and FLAG_KEY_FRAME) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+        return ParsedFrame(
+            EncodedAccessUnit(bytes, presentationTimeNs / 1000L, codecFlags),
+            width, height, frameId
+        )
+    }
+
+    fun stop() {
+        running = false
+        try { client?.close() } catch (_: Exception) {}
+        try { server?.close() } catch (_: Exception) {}
+        worker?.interrupt()
+        worker = null
+    }
+
+    companion object {
+        const val DEFAULT_PORT = 47780
+        private const val AVRM_MAGIC = 0x4156524D
+        private const val VERSION = 1
+        private const val CHANNEL_VIDEO = 2
+        private const val FLAG_KEY_FRAME = 1
+        private const val FLAG_CODEC_CONFIG = 2
+        private const val EYE_PACKED_STEREO = 2
+        private const val CODEC_H264 = 1
+        private const val HEADER_BYTES = 20
+        private const val VIDEO_METADATA_BYTES = 28
+        private const val MAX_PACKET_BYTES = 8 * 1024 * 1024
+        private const val MAX_HELLO_CHARS = 4096
+        private val SUPPORTED_BACKENDS = setOf("openxr", "openvr", "oculus_pc")
+    }
+}
