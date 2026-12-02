@@ -29,7 +29,7 @@ The Windows compatibility environment is optional and only applies to selected W
 - Quest native OpenXR client with stereo swapchains, video decode-to-texture, head/controller/hand tracking and haptic output.
 - Phone-host Wi-Fi and ADB-over-USB transport foundations.
 - Android MediaCodec stereo diagnostic stream and user-consented mono MediaProjection mirror.
-- Binder session coordinator with lifecycle state, validated Quest-monotonic samples, clock offset estimation and haptic dispatch.
+- Started/bound connected-device foreground Binder service with lifecycle state, validated Quest-monotonic samples, clock offset estimation and haptic dispatch.
 - Freshness-checked tracking-frame access (1-1000 ms), monotonic sample timestamp rejection and view-configuration access.
 - Normalized left/right controller action state: grip pose, trigger, squeeze, thumbstick, primary/secondary/menu and stick-click.
 - Yaw-only recenter plus translation of head, controller and hand-joint poses into a recentered local coordinate space.
