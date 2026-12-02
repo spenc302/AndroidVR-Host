@@ -494,6 +494,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     jmethodID trackingCallback = env->GetMethodID(activityClass, "onNativeTrackingSample", "(Ljava/lang/String;)V");
 
     auto finish = [&]() {
+        { std::lock_guard<std::mutex> hapticLock(gHapticMutex); gPendingHaptics.clear(); }
         if (stoppedCallback) env->CallVoidMethod(activity, stoppedCallback);
         if (env->ExceptionCheck()) env->ExceptionClear();
         if (activityClass) env->DeleteLocalRef(activityClass);
@@ -1008,6 +1009,7 @@ Java_com_androidvrhost_questclient_OpenXrProbe_startSession(
     JavaVM* vm = nullptr;
     if (env->GetJavaVM(&vm) != JNI_OK || !vm) return env->NewStringUTF("OpenXR: Java VM unavailable.");
     jobject globalActivity = env->NewGlobalRef(activity);
+    { std::lock_guard<std::mutex> hapticLock(gHapticMutex); gPendingHaptics.clear(); }
     gRunning = true;
     gSessionThread = std::thread(runSession, vm, globalActivity, host);
     return env->NewStringUTF("OpenXR session start requested.");
