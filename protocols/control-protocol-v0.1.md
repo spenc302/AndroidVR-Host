@@ -35,8 +35,7 @@ Quest -> Host:
 - haptic: `{\"type\":\"haptic\",\"hand\":\"left|right\",\"amplitude\":0.0,\"duration_ns\":10000000,\"frequency_hz\":0.0}`. Amplitude is 0-1, duration is nanoseconds (maximum 2 seconds), and frequency 0 requests the runtime default.
 
 ## Reserved future commands
-## Tracking (planned)
-Pose packets include monotonic timestamp, coordinate-space ID, head pose, left/right controller poses and validity flags. Units are meters; coordinate convention and conversion rules must be fixed in the Quest client before implementation.
+Quest tracking samples are sent on the separate TCP 47779 channel or over the USB tunnel. Each sample contains a monotonic OpenXR timestamp, head pose, left/right controller states and optional hand joints. Positions are in meters.
 
 ## Media (planned)
 Negotiate codec, dimensions, refresh rate, color format and timestamps. H.264 is the first interoperability target, subject to device hardware encoder/decoder testing.
