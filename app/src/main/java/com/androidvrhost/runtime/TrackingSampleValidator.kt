@@ -22,6 +22,27 @@ object TrackingSampleValidator {
         val controllers = sample.optJSONObject("controllers") ?: error("Tracking sample has no controllers object")
         validateController(controllers, "left")
         validateController(controllers, "right")
+
+        sample.optJSONObject("view_configuration")?.let { configuration ->
+            val views = configuration.optJSONArray("views") ?: error("View configuration has no views array")
+            val count = configuration.optInt("view_count", -1)
+            require(count == views.length() && count in 0..4) { "Invalid view configuration count" }
+            if (count > 0) require(count >= 2) { "A stereo headset requires at least two views" }
+            for (index in 0 until views.length()) {
+                val view = views.optJSONObject(index) ?: error("Invalid eye view")
+                val fov = view.optJSONObject("fov") ?: error("Eye view has no FOV")
+                val left = fov.optDouble("left", Double.NaN)
+                val right = fov.optDouble("right", Double.NaN)
+                val up = fov.optDouble("up", Double.NaN)
+                val down = fov.optDouble("down", Double.NaN)
+                require(left.isFinite() && right.isFinite() && up.isFinite() && down.isFinite() &&
+                    left < 0.0 && right > 0.0 && up > 0.0 && down < 0.0) {
+                    "Invalid eye FOV angles"
+                }
+                validateVector(view, "position", 3)
+                validateVector(view, "orientation", 4)
+            }
+        }
         return sample
     }
 
