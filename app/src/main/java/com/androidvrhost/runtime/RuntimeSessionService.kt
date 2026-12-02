@@ -8,6 +8,9 @@ import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * App-private Android-native session coordinator.
@@ -15,6 +18,8 @@ import java.util.UUID
  * a Khronos OpenXR runtime, loader target, or graphics compositor.
  */
 class RuntimeSessionService : Service() {
+    private data class RecenterTransform(val origin: DoubleArray, val inverseYaw: DoubleArray)
+
     private val lock = Any()
     private val callbackLock = Any()
     private val callbacks = RemoteCallbackList<IRuntimeSessionCallback>()
@@ -25,12 +30,13 @@ class RuntimeSessionService : Service() {
     private var questMinusHostOffsetNs: Long? = null
     private var clockRoundTripNs: Long? = null
     private var clockSyncAtMs = 0L
+    private var recenterTransform: RecenterTransform? = null
 
     private val binder = object : IRuntimeSession.Stub() {
         override fun getProtocolInfo(): String = JSONObject()
             .put("name", "AndroidVR Host Runtime Session")
             .put("protocol_major", 1)
-            .put("protocol_minor", 2)
+            .put("protocol_minor", 3)
             .put("transport", "android-binder-aidl")
             .put("scope", "same-application")
             .put("openxr_runtime", false)
@@ -44,6 +50,7 @@ class RuntimeSessionService : Service() {
                 .put("application_state", applicationState)
                 .put("tracking_available", latestTrackingJson != null)
                 .put("tracking_age_ms", age)
+                .put("tracking_recentered", recenterTransform != null)
                 .put("clock_sync_available", questMinusHostOffsetNs != null)
                 .put("quest_minus_host_offset_ns", questMinusHostOffsetNs ?: JSONObject.NULL)
                 .put("clock_round_trip_ns", clockRoundTripNs ?: JSONObject.NULL)
@@ -58,6 +65,7 @@ class RuntimeSessionService : Service() {
                     .put("view_configuration_access", true)
                     .put("action_state_mapping", true)
                     .put("freshness_checked_tracking_access", true)
+                    .put("yaw_recenter_and_origin_translation", true)
                     .put("haptics", true)
                     .put("eye_frame_submission", false))
                 .toString()
@@ -65,7 +73,7 @@ class RuntimeSessionService : Service() {
 
         override fun getLatestTrackingJson(): String = synchronized(lock) {
             val stored = latestTrackingJson ?: return@synchronized ""
-            withClockMetadataLocked(JSONObject(stored)).toString()
+            withClockMetadataLocked(applyRecenterLocked(JSONObject(stored))).toString()
         }
 
         override fun getTrackingFrameJson(maxAgeMs: Long): String = synchronized(lock) {
@@ -120,6 +128,30 @@ class RuntimeSessionService : Service() {
                 result.put("clock_offset_ns", offset)
             }
             result.toString()
+        }
+
+        override fun recenterTracking() {
+            synchronized(lock) {
+                val stored = latestTrackingJson ?: error("No Quest tracking sample is available")
+                val age = SystemClock.elapsedRealtime() - latestTrackingAtMs
+                require(age in 0L..1_000L) { "Quest tracking sample is too old to recenter" }
+                val head = JSONObject(stored).optJSONObject("head")
+                    ?: error("Tracking sample has no head pose")
+                val origin = readArray(head.optJSONArray("position"), 3)
+                val q = readArray(head.optJSONArray("orientation"), 4)
+                val yaw = atan2(
+                    2.0 * (q[3] * q[1] + q[0] * q[2]),
+                    1.0 - 2.0 * (q[1] * q[1] + q[0] * q[0])
+                )
+                recenterTransform = RecenterTransform(
+                    origin,
+                    doubleArrayOf(0.0, -sin(yaw / 2.0), 0.0, cos(yaw / 2.0))
+                )
+            }
+        }
+
+        override fun clearTrackingRecenter() {
+            synchronized(lock) { recenterTransform = null }
         }
 
         override fun updateTrackingSample(sampleJson: String) {
@@ -184,7 +216,76 @@ class RuntimeSessionService : Service() {
         val stored = latestTrackingJson ?: return null
         val age = SystemClock.elapsedRealtime() - latestTrackingAtMs
         if (age < 0L || age > maxAgeMs) return null
-        return JSONObject(stored)
+        return applyRecenterLocked(JSONObject(stored))
+    }
+
+    private fun applyRecenterLocked(sample: JSONObject): JSONObject {
+        val transform = recenterTransform ?: return sample
+        val origin = transform.origin
+        val inverse = transform.inverseYaw
+        sample.optJSONObject("head")?.let { transformPose(it, origin, inverse) }
+        val controllers = sample.optJSONObject("controllers")
+        for (hand in arrayOf("left", "right")) {
+            controllers?.optJSONObject(hand)?.let { transformPose(it, origin, inverse) }
+        }
+        val hands = sample.optJSONObject("hands")
+        for (hand in arrayOf("left", "right")) {
+            val joints = hands?.optJSONObject(hand)?.optJSONArray("joints") ?: continue
+            for (index in 0 until joints.length()) {
+                joints.optJSONObject(index)?.let { transformPose(it, origin, inverse) }
+            }
+        }
+        sample.optJSONObject("coordinate_space")?.put("name", "local_recentered")
+        return sample
+    }
+
+    private fun transformPose(pose: JSONObject, origin: DoubleArray, inverse: DoubleArray) {
+        pose.optJSONArray("position")?.let { values ->
+            if (values.length() == 3) {
+                val relative = doubleArrayOf(
+                    values.optDouble(0) - origin[0],
+                    values.optDouble(1) - origin[1],
+                    values.optDouble(2) - origin[2]
+                )
+                val rotated = rotateVector(inverse, relative)
+                pose.put("position", JSONArray().put(rotated[0]).put(rotated[1]).put(rotated[2]))
+            }
+        }
+        pose.optJSONArray("orientation")?.let { values ->
+            if (values.length() == 4) {
+                val q = readArray(values, 4)
+                val rotated = multiplyQuaternion(inverse, q)
+                pose.put("orientation", JSONArray().put(rotated[0]).put(rotated[1])
+                    .put(rotated[2]).put(rotated[3]))
+            }
+        }
+    }
+
+    private fun rotateVector(q: DoubleArray, v: DoubleArray): DoubleArray {
+        val ux = q[0]; val uy = q[1]; val uz = q[2]; val s = q[3]
+        val dot = ux * v[0] + uy * v[1] + uz * v[2]
+        val uu = ux * ux + uy * uy + uz * uz
+        val crossX = uy * v[2] - uz * v[1]
+        val crossY = uz * v[0] - ux * v[2]
+        val crossZ = ux * v[1] - uy * v[0]
+        return doubleArrayOf(
+            2.0 * dot * ux + (s * s - uu) * v[0] + 2.0 * s * crossX,
+            2.0 * dot * uy + (s * s - uu) * v[1] + 2.0 * s * crossY,
+            2.0 * dot * uz + (s * s - uu) * v[2] + 2.0 * s * crossZ
+        )
+    }
+
+    private fun multiplyQuaternion(a: DoubleArray, b: DoubleArray): DoubleArray =
+        doubleArrayOf(
+            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+            a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+            a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+        )
+
+    private fun readArray(values: JSONArray?, size: Int): DoubleArray {
+        require(values != null && values.length() == size) { "Unexpected tracking vector length" }
+        return DoubleArray(size) { values.optDouble(it) }
     }
 
     private fun withClockMetadataLocked(sample: JSONObject): JSONObject {
