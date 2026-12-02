@@ -10,6 +10,16 @@ object TrackingSampleValidator {
         val sample = JSONObject(json)
         require(sample.optString("type") == "tracking_sample") { "Unexpected tracking sample type" }
         require(sample.optLong("time_ns", -1L) >= 0L) { "Tracking timestamp is missing or invalid" }
+        require(sample.optString("time_source") == "quest_monotonic") { "Unsupported tracking time source" }
+        val coordinateSpace = sample.optJSONObject("coordinate_space")
+            ?: error("Tracking sample has no coordinate-space metadata")
+        require(coordinateSpace.optString("name") == "local" &&
+            coordinateSpace.optString("handedness") == "right" &&
+            coordinateSpace.optString("units") == "meters" &&
+            coordinateSpace.optString("up") == "+y" &&
+            coordinateSpace.optString("forward") == "-z") {
+            "Unsupported tracking coordinate space"
+        }
 
         val head = sample.optJSONObject("head") ?: error("Tracking sample has no head pose")
         validateVector(head, "position", 3)
