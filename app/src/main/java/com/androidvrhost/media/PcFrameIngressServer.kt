@@ -28,6 +28,8 @@ class PcFrameIngressServer(
     @Volatile private var writerThread: Thread? = null
     private var worker: Thread? = null
 
+    val isRunning: Boolean get() = running
+
     fun start() {
         if (running) return
         running = true
