@@ -388,11 +388,13 @@ class MainActivity : Activity() {
     }
 
     private fun startPcRuntimeBridge() {
-        if (pcFrameIngressServer != null) {
+        if (pcFrameIngressServer?.isRunning == true) {
             lastMessage = "PC runtime bridge is already listening on TCP 47780."
             refresh()
             return
         }
+        pcFrameIngressServer?.stop()
+        pcFrameIngressServer = null
         stopStereoTestStream()
         if (mediaServer == null) {
             mediaServer = MediaTcpServer { message ->
@@ -406,6 +408,7 @@ class MainActivity : Activity() {
                 }
             }.also { it.start() }
         }
+        else if (mediaServer?.isRunning == false) mediaServer?.start()
         if (trackingServer == null) {
             trackingServer = TrackingTcpServer(
                 onSample = { sample -> pcFrameIngressServer?.sendTracking(sample) }
@@ -463,6 +466,7 @@ class MainActivity : Activity() {
                 }
             }.also { it.start() }
         }
+        else if (mediaServer?.isRunning == false) mediaServer?.start()
         try {
             val pipeline = PhoneMediaPipeline(
                 mediaServer = checkNotNull(mediaServer),
