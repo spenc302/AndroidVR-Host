@@ -23,4 +23,4 @@ The Android app owns transport, Quest session coordination, native media encodin
 
 ## Compatibility environment
 
-Integrate with the existing Winlator/Wine environment as a separate layer. This repository should define the integration boundary and AndroidVR-specific components, not duplicate or replace the compatibility environment.
+Integrate with the existing spenc302/winlator fork and its Wine/Box64 environment as a separate layer. This repository should define the integration boundary and AndroidVR-specific components, not duplicate or replace the compatibility environment.
