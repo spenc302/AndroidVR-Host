@@ -76,7 +76,7 @@ if(ANDROIDVR_ENABLE_OPENVR)
     target_compile_features(androidvr_openvr_driver PRIVATE cxx_std_17)
     target_compile_definitions(androidvr_openvr_driver PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(androidvr_openvr_driver PRIVATE
-        androidvr_avrm androidvr_tracking androidvr_media_foundation d3d11 dxgi)
+        androidvr_avrm androidvr_tracking androidvr_media_foundation "${ANDROIDVR_OPENVR_LIBRARY}" d3d11 dxgi)
     set(_androidvr_driver_output "${CMAKE_BINARY_DIR}/steamvr-driver/androidvr/bin/win64")
     set_target_properties(androidvr_openvr_driver PROPERTIES
         PREFIX ""
