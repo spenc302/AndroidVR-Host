@@ -488,8 +488,8 @@ class QuestClientActivity : Activity() {
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
-        val oldSurface: Surface?
-        val oldTexture: SurfaceTexture?
+        var oldSurface: Surface? = null
+        var oldTexture: SurfaceTexture? = null
         synchronized(this) {
             try { xrDecoder?.stop() } catch (_: Exception) {}
             xrDecoder = null
