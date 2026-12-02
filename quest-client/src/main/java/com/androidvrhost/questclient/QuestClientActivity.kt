@@ -520,6 +520,7 @@ class QuestClientActivity : Activity() {
         connected = false
         try { socket?.close() } catch (_: Exception) {}
         socket = null
+        mediaGeneration++
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
