@@ -479,17 +479,20 @@ class QuestClientActivity : Activity() {
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
+        val oldSurface: Surface?
+        val oldTexture: SurfaceTexture?
         synchronized(this) {
             try { xrDecoder?.stop() } catch (_: Exception) {}
             xrDecoder = null
+            oldSurface = xrVideoSurface
+            oldTexture = xrSurfaceTexture
+            xrVideoSurface = null
+            xrSurfaceTexture = null
         }
         xrFrameAvailable.set(false)
         val releaseSurfaces = {
-            try { xrVideoSurface?.release() } catch (_: Exception) {}
-            try { xrSurfaceTexture?.release() } catch (_: Exception) {}
-            xrVideoSurface = null
-            xrSurfaceTexture = null
-            xrDecoder = null
+            try { oldSurface?.release() } catch (_: Exception) {}
+            try { oldTexture?.release() } catch (_: Exception) {}
         }
         try {
             mediaExecutor.execute { releaseSurfaces() }
