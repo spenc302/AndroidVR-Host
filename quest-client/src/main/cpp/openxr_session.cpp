@@ -325,7 +325,7 @@ void syncControllerActions(XrSession session, const ControllerActions& input) {
     xrSyncActions(session, &sync);
 }
 
-std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
+std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpace, XrTime time,
                          PFN_xrLocateHandJointsEXT locateHands,
                          XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker,
                          const ControllerActions& controllers) {
@@ -391,7 +391,7 @@ std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
         XrActionStatePose poseState{XR_TYPE_ACTION_STATE_POSE};
         if (controllers.gripPose != XR_NULL_HANDLE) {
             getInfo.action = controllers.gripPose;
-            xrGetActionStatePose(XR_NULL_HANDLE, &getInfo, &poseState);
+            xrGetActionStatePose(session, &getInfo, &poseState);
         }
         XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION};
         bool poseValid = false;
@@ -405,7 +405,7 @@ std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
             XrActionStateFloat state{XR_TYPE_ACTION_STATE_FLOAT};
             if (action != XR_NULL_HANDLE) {
                 getInfo.action = action;
-                xrGetActionStateFloat(XR_NULL_HANDLE, &getInfo, &state);
+                xrGetActionStateFloat(session, &getInfo, &state);
             }
             return state.isActive ? state.currentState : 0.0f;
         };
@@ -413,14 +413,14 @@ std::string trackingJson(XrSpace viewSpace, XrSpace localSpace, XrTime time,
             XrActionStateBoolean state{XR_TYPE_ACTION_STATE_BOOLEAN};
             if (action != XR_NULL_HANDLE) {
                 getInfo.action = action;
-                xrGetActionStateBoolean(XR_NULL_HANDLE, &getInfo, &state);
+                xrGetActionStateBoolean(session, &getInfo, &state);
             }
             return state.isActive && state.currentState;
         };
         XrActionStateVector2f stick{XR_TYPE_ACTION_STATE_VECTOR2F};
         if (controllers.thumbstick != XR_NULL_HANDLE) {
             getInfo.action = controllers.thumbstick;
-            xrGetActionStateVector2f(XR_NULL_HANDLE, &getInfo, &stick);
+            xrGetActionStateVector2f(session, &getInfo, &stick);
         }
         out << "{\"pose_valid\":" << (poseValid ? "true" : "false")
             << ",\"position\":";
@@ -864,7 +864,7 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
 
         const auto now = std::chrono::steady_clock::now();
         if (trackingFd >= 0 && now - lastTrackingSend >= std::chrono::milliseconds(33)) {
-            const std::string sample = trackingJson(viewSpace, localSpace,
+            const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
                 controllerActions);
             const std::string line = sample + "\n";
