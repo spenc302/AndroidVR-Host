@@ -13,6 +13,12 @@ add_library(androidvr_avrm STATIC
 target_include_directories(androidvr_avrm PUBLIC include)
 target_compile_features(androidvr_avrm PUBLIC cxx_std_17)
 
+add_library(androidvr_tracking STATIC
+    src/TrackingSample.cpp
+)
+target_include_directories(androidvr_tracking PUBLIC include)
+target_compile_features(androidvr_tracking PUBLIC cxx_std_17)
+
 if(WIN32)
     target_link_libraries(androidvr_avrm PUBLIC ws2_32)
     target_compile_definitions(androidvr_avrm PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
