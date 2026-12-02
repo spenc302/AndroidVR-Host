@@ -1,12 +1,15 @@
-{
-  "language_tag": "en_US",
-  "strings": {
+[
+  {
+    "language_tag": "en_US",
     "androidvr_controller": "AndroidVR Controller",
     "/input/trigger": "Trigger",
     "/input/grip": "Grip",
     "/input/thumbstick": "Thumbstick",
-    "/input/a": "Primary Button",
-    "/input/b": "Secondary Button",
+    "/input/x": "X Button",
+    "/input/y": "Y Button",
+    "/input/a": "A Button",
+    "/input/b": "B Button",
+    "/input/menu": "Menu Button",
     "/input/system": "System Button"
   }
-}
+]
