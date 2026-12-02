@@ -330,6 +330,9 @@ class QuestClientActivity : Activity() {
     @Synchronized
     fun onOpenXrVideoSurfaceCreated(textureId: Int): Surface {
         openXrSessionActive = true
+        xrVideoPackedStereo = true
+        xrVideoWidth = VIDEO_WIDTH
+        xrVideoHeight = VIDEO_HEIGHT
         xrFrameAvailable.set(false)
         try { xrDecoder?.stop() } catch (_: Exception) {}
         xrDecoder = null
