@@ -55,6 +55,8 @@ class WifiHostServer(
 
     private fun handleClient(socket: Socket) {
         socket.soTimeout = 8_000
+        socket.tcpNoDelay = true
+        socket.keepAlive = true
         val input = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
         val output = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
 
