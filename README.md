@@ -9,7 +9,7 @@ Experimental Android-phone-to-Meta-Quest VR streaming project. The RedMagic phon
 - **Tracking:** Quest head pose, Oculus Touch controller grip pose/trigger/squeeze/thumbstick/buttons, and all OpenXR hand-joint poses/validity flags are sampled and sent to the phone.
 - **Wi-Fi:** control TCP 47777, video TCP 47778, tracking TCP 47779, and PC runtime H.264 ingress TCP 47780.
 - **USB:** direct Android USB-host ADB through Kadb 2.1.5; the phone keeps an ADB session and forwards phone port 47877 to the Quest companion's local USB tunnel server. The tunnel carries control/session status, H.264 video phone-to-Quest and tracking Quest-to-phone; the PC bridge can receive Quest tracking and keyframe requests.
-- **PC bridge:** a Windows-side AVRM transport client and Android H.264 ingress accept frames from OpenXR, OpenVR or Oculus-PC bridge clients. Runtime-specific PC capture adapters are still required.
+- **PC bridge:** Windows AVRM transport, tracking JSON parser, bounded frame queue and Media Foundation H.264 encoder source. An initial SteamVR virtual HMD/controller driver now connects Quest tracking and controller input to SteamVR and uses IVRVirtualDisplay to capture the final composited frame. An experimental OpenVR mirror-readback host and an Oculus in-process mirror-readback helper are also present. All PC sources remain unbuilt and unvalidated.
 - **Build toolchain:** AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17, Android SDK 36, NDK and CMake 3.22.1.
 
 All of the above is source-level implementation. It has not yet been compiled or verified on the phone or headset. Do not treat the source as a tested APK.
@@ -34,9 +34,10 @@ The 2D video preview remains available as a diagnostic fallback. The built-in te
 
 ## What is not implemented
 
-- A complete SteamVR virtual HMD/controller driver and IVRVirtualDisplay final-frame path. Initial OpenVR mirror readback and Media Foundation encoder sources exist, but they are not a substitute for the virtual device driver.
-- Native OpenXR capture for runtimes other than SteamVR, and native Oculus PC runtime/device integration.
-- Complete Windows virtual-device registration, runtime capture, tracking/input integration and per-runtime setup.
+- Build and validate the new SteamVR virtual HMD/controller driver, IVRVirtualDisplay capture, D3D11 shared-texture readback and Media Foundation encoding.
+- Add haptic return and skeletal hand input to the SteamVR driver.
+- Add native OpenXR runtime support beyond the SteamVR OpenXR runtime, and native Oculus PC runtime/device integration.
+- Add Windows packaging, installation and runtime capability negotiation.
 - Wi-Fi authentication/encryption and clock synchronization.
 - Richer USB control commands beyond hello/ack, ping/pong and session status.
 - Hardware verification, performance tuning, latency measurements and reconnect testing.
