@@ -27,7 +27,7 @@ The Windows compatibility environment is optional and only applies to selected W
 - Native Android app discovery, search and launch.
 - Khronos immersive-HMD category detection for apps that advertise it.
 - Quest native OpenXR client with stereo swapchains, video decode-to-texture, head/controller/hand tracking and haptic output.
-- Phone-host Wi-Fi and ADB-over-USB transport foundations.
+- Phone-host Wi-Fi and ADB-over-USB transport foundations, with USB-preferred video and a live Wi-Fi standby receiver that takes over when USB video goes stale.
 - Android MediaCodec stereo diagnostic stream and user-consented mono MediaProjection mirror.
 - Started/bound connected-device foreground Binder service with lifecycle state, validated Quest-monotonic samples, clock offset estimation and haptic dispatch.
 - Freshness-checked tracking-frame access (1-1000 ms), monotonic sample timestamp rejection and view-configuration access.
