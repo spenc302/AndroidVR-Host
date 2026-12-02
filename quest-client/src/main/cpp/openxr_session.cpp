@@ -355,12 +355,16 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
                          PFN_xrLocateHandJointsEXT locateHands,
                          XrHandTrackerEXT leftTracker, XrHandTrackerEXT rightTracker,
                          const ControllerActions& controllers,
+                         XrViewStateFlags viewStateFlags,
+                         XrDuration predictedDisplayPeriod,
                          const std::vector<XrView>& locatedViews,
                          const std::vector<XrViewConfigurationView>& viewConfigs) {
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     XrResult headResult = xrLocateSpace(viewSpace, localSpace, time, &head);
     std::ostringstream out;
     out << "{\"type\":\"tracking_sample\",\"time_ns\":" << time
+        << ",\"predicted_display_time_ns\":" << time
+        << ",\"predicted_display_period_ns\":" << predictedDisplayPeriod
         << ",\"time_source\":\"quest_monotonic\","
         << "\"coordinate_space\":{\"name\":\"local\",\"handedness\":\"right\","
         << "\"units\":\"meters\",\"up\":\"+y\",\"forward\":\"-z\"}"
@@ -390,12 +394,21 @@ std::string trackingJson(XrSession session, XrSpace viewSpace, XrSpace localSpac
         const size_t index = validViewIndices[viewIndex];
         const auto& view = locatedViews[index];
         const auto& config = viewConfigs[index];
+        const bool viewPoseValid =
+            (viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT) != 0 &&
+            (viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) != 0;
         out << "{\"fov\":{\"left\":" << finiteOrZero(view.fov.angleLeft)
             << ",\"right\":" << finiteOrZero(view.fov.angleRight)
             << ",\"up\":" << finiteOrZero(view.fov.angleUp)
             << ",\"down\":" << finiteOrZero(view.fov.angleDown)
             << "},\"resolution\":{\"width\":" << config.recommendedImageRectWidth
-            << ",\"height\":" << config.recommendedImageRectHeight << "}}";
+            << ",\"height\":" << config.recommendedImageRectHeight
+            << "},\"pose_valid\":" << (viewPoseValid ? "true" : "false")
+            << ",\"pose\":{\"position\":");
+        appendVector(out, view.pose.position);
+        out << ",\"orientation\":";
+        appendQuaternion(out, view.pose.orientation);
+        out << "}}";
     }
     out << "]},\"hands\":{";
 
@@ -991,7 +1004,8 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
             now - lastTrackingSend >= std::chrono::milliseconds(33)) {
             const std::string sample = trackingJson(session, viewSpace, localSpace,
                 frameState.predictedDisplayTime, locateHandJoints, leftTracker, rightTracker,
-                controllerActions, views, viewConfigs);
+                controllerActions, viewState.viewStateFlags, frameState.predictedDisplayPeriod,
+                views, viewConfigs);
             const std::string line = sample + "\n";
             if (trackingFd >= 0) {
                 const ssize_t sent = send(trackingFd, line.data(), line.size(), MSG_NOSIGNAL);
