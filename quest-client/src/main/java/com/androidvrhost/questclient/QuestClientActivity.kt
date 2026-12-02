@@ -228,11 +228,15 @@ class QuestClientActivity : Activity() {
                     val line = input.readLine() ?: break
                     val message = JSONObject(line)
                     when (message.optString("type")) {
-                        "ping" -> send(output, JSONObject()
-                            .put("type", "pong")
-                            .put("timestamp_ms", message.optLong("timestamp_ms"))
-                            .put("host_send_ns", message.optLong("host_send_ns"))
-                            .put("quest_time_ns", SystemClock.elapsedRealtimeNanos()))
+                        "ping" -> {
+                            val questReceiveNs = SystemClock.elapsedRealtimeNanos()
+                            send(output, JSONObject()
+                                .put("type", "pong")
+                                .put("timestamp_ms", message.optLong("timestamp_ms"))
+                                .put("host_send_ns", message.optLong("host_send_ns"))
+                                .put("quest_receive_ns", questReceiveNs)
+                                .put("quest_send_ns", SystemClock.elapsedRealtimeNanos()))
+                        }
                         "stop_stream" -> setStatus("Host stopped the stream.")
                         "haptic" -> handleHapticControl(message)
                     }
