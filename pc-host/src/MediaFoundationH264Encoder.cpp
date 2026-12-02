@@ -166,7 +166,7 @@ bool MediaFoundationH264Encoder::convertToNv12(
             const float g = frame.pixels[offset + 1];
             const float r = frame.pixels[offset + (bgra ? 2 : 0)];
             yPlane[static_cast<std::size_t>(y) * width_ + x] =
-                clampByte(0.257f * r + 0.504f * g + 0.098f * b + 16.0f);
+                clampByte(0.183f * r + 0.614f * g + 0.062f * b + 16.0f);
         }
     }
 
@@ -183,8 +183,8 @@ bool MediaFoundationH264Encoder::convertToNv12(
             }
             r *= 0.25f; g *= 0.25f; b *= 0.25f;
             const auto uv = static_cast<std::size_t>(y / 2) * width_ + x;
-            uvPlane[uv] = clampByte(-0.148f * r - 0.291f * g + 0.439f * b + 128.0f);
-            uvPlane[uv + 1] = clampByte(0.439f * r - 0.368f * g - 0.071f * b + 128.0f);
+            uvPlane[uv] = clampByte(-0.101f * r - 0.339f * g + 0.439f * b + 128.0f);
+            uvPlane[uv + 1] = clampByte(0.439f * r - 0.399f * g - 0.040f * b + 128.0f);
         }
     }
     return true;
