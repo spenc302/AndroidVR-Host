@@ -330,8 +330,6 @@ bool MediaFoundationH264Encoder::drainOutput(
             output.push_back(std::move(encoded));
         }
         contiguous->Unlock();
-
-        if (data.pEvents) data.pEvents->Release();
     }
     return true;
 }
