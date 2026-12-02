@@ -22,6 +22,9 @@ class RuntimeSessionService : Service() {
     private var applicationState = "idle"
     private var latestTrackingJson: String? = null
     private var latestTrackingAtMs = 0L
+    private var questMinusHostOffsetNs: Long? = null
+    private var clockRoundTripNs: Long? = null
+    private var clockSyncAtMs = 0L
 
     private val binder = object : IRuntimeSession.Stub() {
         override fun getProtocolInfo(): String = JSONObject()
@@ -40,6 +43,11 @@ class RuntimeSessionService : Service() {
                 .put("application_state", applicationState)
                 .put("tracking_available", latestTrackingJson != null)
                 .put("tracking_age_ms", age)
+                .put("clock_sync_available", questMinusHostOffsetNs != null)
+                .put("quest_minus_host_offset_ns", questMinusHostOffsetNs ?: JSONObject.NULL)
+                .put("clock_round_trip_ns", clockRoundTripNs ?: JSONObject.NULL)
+                .put("clock_sync_age_ms", if (clockSyncAtMs == 0L) JSONObject.NULL else
+                    (SystemClock.elapsedRealtime() - clockSyncAtMs).coerceAtLeast(0L))
                 .put("supported_apis", JSONArray())
                 .put("planned_api_targets", JSONArray().put("openxr").put("openvr").put("oculus"))
                 .put("implemented", JSONObject()
@@ -53,7 +61,14 @@ class RuntimeSessionService : Service() {
         }
 
         override fun getLatestTrackingJson(): String = synchronized(lock) {
-            latestTrackingJson ?: ""
+            val stored = latestTrackingJson ?: return@synchronized ""
+            val sample = JSONObject(stored)
+            val offset = questMinusHostOffsetNs
+            if (offset != null) {
+                sample.put("host_time_ns", sample.optLong("time_ns") - offset)
+                sample.put("clock_offset_ns", offset)
+            }
+            sample.toString()
         }
 
         override fun updateTrackingSample(sampleJson: String) {
@@ -61,6 +76,18 @@ class RuntimeSessionService : Service() {
             synchronized(lock) {
                 latestTrackingJson = parsed.toString()
                 latestTrackingAtMs = SystemClock.elapsedRealtime()
+            }
+        }
+
+        override fun updateClockSync(questMinusHostOffsetNs: Long, roundTripNs: Long) {
+            require(roundTripNs in 0L..500_000_000L) { "Clock-sync round trip is too large" }
+            synchronized(lock) {
+                val previous = this@RuntimeSessionService.questMinusHostOffsetNs
+                this@RuntimeSessionService.questMinusHostOffsetNs =
+                    if (previous == null) questMinusHostOffsetNs
+                    else previous + (questMinusHostOffsetNs - previous) / 4L
+                clockRoundTripNs = roundTripNs
+                clockSyncAtMs = SystemClock.elapsedRealtime()
             }
         }
 
