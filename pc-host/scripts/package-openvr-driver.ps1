@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $driverName = "androidvr"
 $sourcePackage = Join-Path $PSScriptRoot "../openvr-driver"
-$binary = Join-Path $BuildDirectory "driver_androidvr.dll"
+$binary = Join-Path $BuildDirectory "steamvr-driver/androidvr/bin/win64/driver_androidvr.dll"
 
 if (-not (Test-Path $binary)) {
     throw "Driver DLL not found: $binary. Build the native Windows SteamVR driver target first."
