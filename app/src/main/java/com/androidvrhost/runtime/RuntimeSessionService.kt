@@ -1,7 +1,11 @@
 package com.androidvrhost.runtime
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import android.os.RemoteCallbackList
 import android.os.SystemClock
@@ -330,14 +334,48 @@ class RuntimeSessionService : Service() {
     private fun copyArray(source: JSONArray?): JSONArray =
         if (source == null) JSONArray() else JSONArray(source.toString())
 
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "AndroidVR runtime",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Keeps the phone-side XR session coordinator available while the headset is connected."
+                setShowBadge(false)
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("AndroidVR Host")
+            .setContentText("Phone-side XR session service is active")
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .build()
+        startForeground(NOTIFICATION_ID, notification)
+        return START_STICKY
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
         callbacks.kill()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     companion object {
+        private const val NOTIFICATION_CHANNEL_ID = "androidvr_runtime"
+        private const val NOTIFICATION_ID = 7301
         private val APPLICATION_STATES = setOf("idle", "starting", "running", "stopping", "error")
     }
 }
