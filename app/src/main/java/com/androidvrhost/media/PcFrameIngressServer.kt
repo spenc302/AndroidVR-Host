@@ -40,6 +40,7 @@ class PcFrameIngressServer(
                         client = accepted
                         accepted.tcpNoDelay = true
                         accepted.keepAlive = true
+                        var writer: Thread? = null
                         try {
                             val input = DataInputStream(BufferedInputStream(accepted.getInputStream()))
                             val helloLine = readUtf8Line(input, MAX_HELLO_CHARS)
@@ -65,7 +66,7 @@ class PcFrameIngressServer(
                             output = stream
                             trackingQueue.clear()
                             onStatus("PC runtime bridge connected: $backend")
-                            val writer = Thread({
+                            writer = Thread({
                                 while (running && client === accepted) {
                                     val sample = try {
                                         trackingQueue.poll(100, TimeUnit.MILLISECONDS)
@@ -90,7 +91,7 @@ class PcFrameIngressServer(
                             try { accepted.close() } catch (_: Exception) {}
                             if (client === accepted) client = null
                             output = null
-                            writer.interrupt()
+                            writer?.interrupt()
                             if (writerThread === writer) writerThread = null
                             trackingQueue.clear()
                         }
