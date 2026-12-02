@@ -270,12 +270,12 @@ class QuestClientActivity : Activity() {
                     active.renderAvailable()
                 }
             } catch (e: Exception) {
-                if (mediaRunning && generation == mediaGeneration.get()) {
+                if (mediaRunning && generation == mediaGeneration.get().get()) {
                     setStatus("Media preview stopped: ${e.message ?: "connection error"}")
                 }
             } finally {
                 decoder?.stop()
-                if (generation == mediaGeneration) mediaRunning = false
+                if (generation == mediaGeneration.get()) mediaRunning = false
                 if (mediaClient === client) mediaClient = null
             }
         }
@@ -345,10 +345,10 @@ class QuestClientActivity : Activity() {
     private fun startOpenXrMediaReceiver(surface: Surface) {
         val host = addressInput.text.toString().trim()
         if (host.isBlank() || mediaRunning) return
-        val generation = ++mediaGeneration
+        val generation = mediaGeneration.incrementAndGet()
         mediaRunning = true
         mediaExecutor.execute {
-            while (mediaRunning && generation == mediaGeneration && !Thread.currentThread().isInterrupted) {
+            while (mediaRunning && generation == mediaGeneration.get() && !Thread.currentThread().isInterrupted) {
                 val client = MediaTcpClient()
                 mediaClient = client
                 var decoder: H264SurfaceDecoder? = null
@@ -371,7 +371,7 @@ class QuestClientActivity : Activity() {
                         }
                     }
                 } catch (error: Exception) {
-                    if (mediaRunning && generation == mediaGeneration) {
+                    if (mediaRunning && generation == mediaGeneration.get()) {
                         setStatus("Immersive media receiver: " +
                             (error.message ?: "disconnected") + " · retrying")
                     }
@@ -382,13 +382,13 @@ class QuestClientActivity : Activity() {
                     }
                     if (mediaClient === client) mediaClient = null
                 }
-                if (mediaRunning && generation == mediaGeneration) {
+                if (mediaRunning && generation == mediaGeneration.get()) {
                     try { Thread.sleep(1_000) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                     }
                 }
             }
-            if (generation == mediaGeneration) mediaRunning = false
+            if (generation == mediaGeneration.get()) mediaRunning = false
         }
     }
 
@@ -484,7 +484,7 @@ class QuestClientActivity : Activity() {
             JSONObject().put("type", "session_stopped").put("runtime", "openxr").toString()
         )
         openXrSessionActive = false
-        mediaGeneration++
+        mediaGeneration.incrementAndGet()
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
@@ -521,7 +521,7 @@ class QuestClientActivity : Activity() {
         connected = false
         try { socket?.close() } catch (_: Exception) {}
         socket = null
-        mediaGeneration++
+        mediaGeneration.incrementAndGet()
         mediaRunning = false
         mediaClient?.close()
         mediaClient = null
