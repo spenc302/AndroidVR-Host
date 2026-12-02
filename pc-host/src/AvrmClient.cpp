@@ -132,7 +132,8 @@ bool AvrmClient::connectToPhone(const std::string& phoneAddress,
 }
 
 bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
-    if (!frame.bytes || frame.length == 0 || frame.width == 0 || frame.height == 0)
+    if (!frame.bytes || frame.length == 0 || frame.width == 0 || frame.height == 0 ||
+        (frame.width % 2) != 0)
         return false;
     if (frame.length + kVideoMetadataBytes > kMaxPacketBytes) return false;
 
@@ -146,7 +147,7 @@ bool AvrmClient::sendFrame(const EncodedFrameView& frame) {
     if (frame.codecConfig) flags |= kCodecConfigFlag;
     put16(packet, flags);
     put32(packet, static_cast<std::uint32_t>(kVideoMetadataBytes + frame.length));
-    put64(packet, sequence_++);
+    put64(packet, sequence_.fetch_add(1));
     put64(packet, frame.frameId);
     put64(packet, frame.presentationTimeNs);
     put32(packet, frame.width);
@@ -206,6 +207,7 @@ void AvrmClient::close() {
 }
 
 bool AvrmClient::connected() const {
+    std::lock_guard<std::mutex> lock(mutex_);
 #ifdef _WIN32
     return socket_ != INVALID_SOCKET;
 #else
