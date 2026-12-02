@@ -1,63 +1,64 @@
-# Media and tracking protocol — v0.1 design
+# Media and tracking protocol — v0.2 implementation contract
 
-This document defines message boundaries and metadata for the first stereo-video and tracking milestone. This is a design contract, not a claim that capture, encoding, decoding or OpenXR integration is implemented.
+This document describes the current source-level wire formats. It does not imply hardware validation.
 
-## Channel separation
+## Logical channels
 
-1. Control channel: session negotiation, capabilities, clock sync and errors.
-2. Media channel: low-latency encoded stereo video, phone -> Quest.
-3. Tracking channel: head/hand/controller state, Quest -> phone.
+1. Control: session negotiation, capabilities, clock sync and errors.
+2. Media: low-latency encoded stereo video, phone -> Quest.
+3. Tracking: head/hand/controller state, Quest -> phone.
 
-USB bulk is bidirectional and may carry all three logical channels. Wi-Fi may use separate sockets for control and media. Implementations must prioritize tracking and control over queued video frames and discard stale video rather than build latency.
+Wi-Fi uses separate TCP sockets:
+- Control: 47777 (newline-delimited JSON)
+- Video: 47778 (AVRM binary packets)
+- Tracking: 47779 (newline-delimited UTF-8 JSON)
 
-## Capability negotiation
+USB uses a single full-duplex ADB-forwarded TCP tunnel on Quest port 47877. It carries video and tracking; the control handshake remains Wi-Fi-only for now.
 
-The Quest client advertises supported codecs, maximum eye dimensions, refresh rates, tracking features and transport capabilities. The host selects a mutually supported configuration and returns it in stream_config.
+## AVRM video packet
 
-Initial codec target: H.264, subject to hardware encoder/decoder support tests. The protocol must permit future HEVC/AV1 additions without changing packet framing.
-
-## Stereo video frame
-
-Each encoded access unit is associated with session_id, monotonically increasing frame_id, capture_time_ns in the sender's monotonic clock domain, presentation_time_ns after clock-offset conversion, eye (left, right, or packed_stereo), width, height, codec, keyframe, payload byte length and optional color-space metadata.
-
-The initial bring-up implementation uses one encoded access unit containing packed side-by-side stereo: left eye in the left half and right eye in the right half. A later mode may send separate per-eye access units with matching frame IDs and presentation timestamps. Receivers must not assume left/right frames arrive in network order; pair separate-eye frames by frame ID.
-
-Binary packet envelope (network byte order):
+Big-endian fixed 20-byte envelope:
 - 4 bytes magic: AVRM
-- 1 byte protocol version
-- 1 byte channel (1=control, 2=video, 3=tracking)
-- 2 bytes flags
-- 4 bytes payload length
-- 8 bytes sequence number
-- payload bytes
+- 1 byte version (1)
+- 1 byte channel (2=video)
+- 2 bytes flags (bit 0=keyframe, bit 1=codec config)
+- 4 bytes payload length (maximum 8 MiB)
+- 8 bytes transport sequence
 
-The envelope is followed by channel-specific payload. Control payloads are UTF-8 JSON. Video payloads carry a compact metadata header followed by encoded bytes. Tracking payloads use compact binary or CBOR after a versioned schema is selected. Receivers must reject oversized lengths and unsupported versions.
+The 28-byte video metadata follows:
+- frame ID (8 bytes)
+- presentation timestamp in nanoseconds (8 bytes)
+- encoded width (4 bytes)
+- encoded height (4 bytes)
+- eye layout (1 byte; 2=packed side-by-side)
+- codec (1 byte; 1=H.264)
+- reserved (2 bytes)
+- complete H.264 access unit
 
-## Tracking sample
+The phone's first source implementation encodes one packed side-by-side frame. The Quest OpenXR renderer samples the left half into the left eye and the right half into the right eye.
 
-Tracking is sent Quest -> phone and includes sample_time_ns (Quest monotonic clock), sequence, coordinate_space and reference_space; head pose (position in metres, orientation quaternion x,y,z,w, validity); left/right hand tracking state and joint arrays when available; left/right controller state when hands are not active or controllers are used; buttons, trigger/grip values and validity flags.
+## AVUT USB tunnel packet
 
-Joint records include a stable joint identifier, position, orientation and confidence/validity. The schema must identify the Quest/OpenXR joint convention and define coordinate handedness before consuming poses in a renderer.
+ADB forwards phone localhost:47877 to the Quest companion's local TCP 47877. The tunnel uses a big-endian 12-byte envelope:
+- 4 bytes magic: AVUT
+- 1 byte version (1)
+- 1 byte channel (1=ready, 2=video, 3=tracking)
+- 2 bytes reserved
+- 4 bytes payload length (maximum 8 MiB)
+- payload
 
-## Clock synchronization and latency
+The Quest sends channel 1 with ANDROIDVR_USB_READY. Channel 2 payload is one complete AVRM packet. Channel 3 payload is one UTF-8 tracking JSON sample. The connection is full-duplex: phone sends video, Quest sends tracking.
 
-Use a four-timestamp request/response exchange to estimate clock offset and round-trip time. Keep sender timestamps in their original clock domain and convert only at the receiver. Record capture, encode, transport, decode and presentation timestamps to calculate motion-to-photon latency.
+## Tracking JSON
 
-## Quest implementation dependency
+Each sample has type=tracking_sample, an OpenXR predicted display timestamp in time_ns, head pose, left/right hands and left/right controllers.
 
-A regular Android Activity cannot provide immersive stereo presentation or OpenXR hand-joint data. The Quest companion must become a native OpenXR-capable client using the Quest runtime, swapchains and hand-tracking extension support. The current companion remains a control-channel prototype.
+- Head: valid, position in metres, orientation quaternion x/y/z/w.
+- Hands: active; wrist and thumb/index/middle/ring/little fingertip positions with validity flags.
+- Controllers: grip pose validity, position/orientation, trigger, squeeze, thumbstick x/y, primary/secondary/menu/stick-click states.
 
+Positions and orientations use the Quest OpenXR local reference space. The phone must not use them for precise remote rendering until coordinate calibration and clock-offset synchronization are implemented.
 
-## Current Wi-Fi media transport framing
+## Scheduling and limitations
 
-The implementation uses a dedicated TCP socket on port 47778. The fixed 20-byte envelope is big-endian:
-- magic `AVRM` (4 bytes)
-- protocol version (1 byte; currently 1)
-- channel (1 byte; 2 = video)
-- flags (2 bytes; bit 0 = keyframe, bit 1 = codec configuration)
-- payload length (4 bytes; maximum 8 MiB)
-- transport sequence (8 bytes)
-
-The video payload begins with 28 bytes of metadata: frame ID (8), presentation timestamp in nanoseconds (8), encoded frame width and height (4 each), eye layout (1; 2 = packed side-by-side), codec (1; 1 = H.264), reserved (2), followed by one complete H.264 access unit. The receiver validates magic, version, channel, dimensions, layout, codec and payload length before delivering the access unit.
-
-The TCP media classes are source-level and not yet connected to the encoder/decoder automatically. TCP is used as the initial correctness-first transport; latency optimization and a USB media backend remain future work.
+Tracking is sent at approximately 30 Hz. Video is not yet paced by measured network latency; bounded queues, stale-frame dropping, keyframe recovery and end-to-end timing are still required. Wi-Fi channels are not authenticated or encrypted. Use only a trusted private network.
