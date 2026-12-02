@@ -1,4 +1,4 @@
-# USB transport: ADB over USB Host
+# USB transport: phone-host topology and ADB research
 
 ## Fixed physical topology
 
@@ -10,28 +10,23 @@ The RedMagic phone is the USB host. The Quest 2 is the downstream USB device.
 
 Do not reverse these roles. PD-IN is not assumed to charge the Quest through the adapter's downstream USB-A port.
 
-## USB transport strategy
+## Current implementation
 
-AndroidVR Host includes Kadb (`com.flyfishxu:kadb:2.1.5`) as its ADB host implementation. It uses Android's USB Host API and does not require an `adb` executable. The host app scans for the standard ADB interface descriptor (class `0xFF`, subclass `0x42`, protocol `0x01`), requests Android USB permission, then runs a shell identity probe after the user approves the separate Quest USB-debugging authorization prompt.
+- USB descriptor diagnostics enumerate attached devices, interfaces and endpoint direction/type.
+- `UsbBulkTransport` opens a selected interface with one bulk IN and one bulk OUT endpoint, after Android USB permission has been granted.
+- The generic bulk transport is groundwork only. A standard Quest USB connection may expose ADB/MTP interfaces rather than an application-defined bulk gadget interface.
+- No ADB-over-USB connection or persistent USB stream is currently integrated in AndroidVR Host.
 
-Required Quest setup:
+## ADB library research
 
-1. Enable Developer Mode for the headset.
-2. Enable USB debugging in Quest developer settings.
-3. Connect the Quest through the downstream data port while the phone remains USB host.
-4. Approve AndroidVR Host's Android USB permission.
-5. Approve the Quest's separate RSA debugging authorization prompt.
+Kadb 2.1.5 documents direct ADB-over-USB support using Android's USB Host API, including interface discovery, Android USB permission, device-side debugging authorization and shell commands. However, its 2.1.5 release is built with Kotlin 2.4.20, while this repository currently uses Kotlin 2.0.21 and an Android Gradle Plugin 8.9.2 / Gradle 8.11.1 toolchain. I removed the dependency rather than leave the project in a likely Kotlin metadata/toolchain conflict or upgrade the phone-only build environment without validating compatibility.
 
-The in-app ADB probe verifies USB enumeration, interface access, ADB authentication and a shell round trip. It is not yet the persistent streaming tunnel.
+A future USB ADB implementation should either use a library release compatible with the project's toolchain or deliberately upgrade and test the full Android build toolchain. After ADB is connected, a persistent USB transport still needs a Quest-side listener and ADB port-forwarded control/media sockets.
 
-## Why ADB rather than a custom bulk interface
+## USB data framing
 
-The Quest normally exposes its standard Android debugging interface rather than an application-defined bulk gadget interface. Kadb handles ADB USB framing and authentication. The generic `UsbBulkTransport` remains available for a future dedicated gadget interface, but it is not the normal Quest ADB path.
-
-## Remaining USB integration
-
-The next transport step is to keep one authenticated Kadb session alive and establish ADB port forwarding to a Quest-side local control/media receiver. The current control/media socket roles are still Wi-Fi client-to-phone-server; the USB tunnel needs a Quest-side listener and phone-side forwarded client. USB ADB authentication is implemented as a probe, not yet the complete bidirectional media tunnel.
+The USB bulk channel should carry the same versioned application messages as Wi-Fi, but binary media packets use the framing in ../protocols/media-tracking-v0.1.md. Control and media must be independently scheduled so video cannot starve tracking/control traffic.
 
 ## Security and permissions
 
-ADB authorization grants powerful debugging access to the Quest. Only authorize the user's own trusted phone and revoke debugging authorization from Quest settings when no longer needed. Do not expose the debugging interface to untrusted networks.
+ADB authorization grants powerful debugging access to the Quest. Only authorize a trusted host device and revoke debugging authorization from Quest settings when no longer needed.
