@@ -40,6 +40,8 @@ Do not build three separate streaming products. Build one AndroidVR session serv
 2. **OpenVR compatibility bridge** — maps the OpenVR device, pose, action and compositor concepts onto the same session service.
 3. **Oculus PC API compatibility bridge** — maps the supported Oculus PC API surface onto the same service. This is a compatibility shim, not an Oculus runtime or an Oculus PC installation.
 
+All three adapter boundaries are designed from the beginning and share the same session, tracking, input, timing and frame-submission contracts. OpenXR is the first complete vertical slice, while OpenVR and Oculus PC API compatibility are scaffolded against the same common service rather than postponed as unrelated designs.
+
 The bridges must execute where the game can load them (inside the phone's compatibility environment). They must not depend on a remote Windows PC, SteamVR installation, Windows Media Foundation, or a physical PC headset.
 
 Monado is a possible source of OpenXR runtime/service ideas and should be evaluated before implementing a new runtime from scratch. Its Android runtime is real, but its documented built-in smartphone tracking path is primarily 3DoF; Quest-supplied 6DoF tracking and external headset presentation still need integration. See [Monado's requirements](https://monado.freedesktop.org/getting-started.html).
