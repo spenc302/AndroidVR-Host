@@ -641,6 +641,7 @@ class QuestClientActivity : Activity() {
     companion object {
         private const val PORT = 47777
         private const val MEDIA_PORT = 47778
+        private const val USB_VIDEO_FAILOVER_MS = 500L
         private const val VIDEO_WIDTH = 1280
         private const val VIDEO_HEIGHT = 720
     }
