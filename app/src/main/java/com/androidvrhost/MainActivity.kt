@@ -142,10 +142,18 @@ class MainActivity : Activity() {
                 width = TEST_WIDTH,
                 height = TEST_HEIGHT,
                 bitRate = 8_000_000,
-                frameRate = 60
+                frameRate = 60,
+                onError = { message ->
+                    runOnUiThread { lastMessage = "H.264 pipeline error: $message"; refresh() }
+                }
             )
             val encoderSurface = pipeline.start()
-            val renderer = StereoTestPatternRenderer(encoderSurface, TEST_WIDTH, TEST_HEIGHT)
+            val renderer = StereoTestPatternRenderer(
+                encoderSurface, TEST_WIDTH, TEST_HEIGHT,
+                onError = { message ->
+                    runOnUiThread { lastMessage = "Stereo renderer error: $message"; refresh() }
+                }
+            )
             mediaPipeline = pipeline
             testPatternRenderer = renderer
             renderer.start()
