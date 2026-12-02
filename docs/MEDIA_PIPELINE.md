@@ -49,7 +49,7 @@ The Quest OpenXR session is the headset presentation client. It is not the phone
 5. Choose Mirror phone screen to Quest for 2D mirroring, or Start stereo test stream for the synthetic stereo source.
 6. On Quest tap Start immersive OpenXR. The client selects the USB tunnel for video and tracking when the tunnel is connected.
 
-The USB tunnel also carries a lightweight control handshake, ping/pong and OpenXR session status. Richer remote control commands remain future work.
+The USB tunnel also carries a lightweight control handshake, ping/pong, OpenXR session status and haptic commands. Recenter and richer session-control commands remain future work.
 
 ## Packed-stereo convention
 
