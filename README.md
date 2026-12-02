@@ -32,4 +32,4 @@ Phone-only build notes: see [docs/BUILD_ON_ANDROID.md](docs/BUILD_ON_ANDROID.md)
 
 This is not yet PCVR streaming. The Quest client is still a regular Android companion APK, not an immersive OpenXR application. A native Quest OpenXR client is required for low-latency stereo presentation and hand-joint tracking.
 
-The development TCP handshake is unauthenticated and unencrypted. Use only a trusted private network and never expose port 47777 to the public internet.
+The development control and media TCP channels are unauthenticated and unencrypted. Use only a trusted private network and never expose ports 47777 or 47778 to the public internet.
