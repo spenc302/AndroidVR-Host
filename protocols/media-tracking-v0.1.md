@@ -56,10 +56,12 @@ The 28-byte video metadata follows:
 Big-endian fixed 12-byte envelope:
 - 4 bytes magic: AVTR
 - 1 byte version (1)
-- 1 byte channel (3=tracking)
+- 1 byte channel (3=tracking, 4=control)
 - 2 bytes reserved
 - 4 bytes payload length (maximum 32 KiB)
-- UTF-8 tracking JSON
+- UTF-8 JSON payload
+
+Channel 3 carries Quest tracking samples from phone to PC. Channel 4 carries phone requests such as request_keyframe from phone to PC. The PC AvrmClient exposes separate tracking and control callbacks.
 
 ## AVUT USB tunnel packet
 
