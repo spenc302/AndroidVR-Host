@@ -734,11 +734,11 @@ void runSession(JavaVM* vm, jobject activity, std::string host) {
     }
     if (javaSurface) env->DeleteLocalRef(javaSurface);
 
-    const int trackingFd = (host == "usb") ? -1 : connectTracking(host, 47779);
-    if (trackingFd >= 0 || host == "usb") reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Stereo rendering, controller input and hand tracking are active.");
+    int trackingFd = connectTracking(host, 47779);
+    if (trackingFd >= 0) reportStatus(env, activity, statusCallback,
+        "OpenXR session created. Stereo rendering active; Wi-Fi tracking receiver connected.");
     else reportStatus(env, activity, statusCallback,
-        "OpenXR session created. Tracking receiver at phone port 47779 is not connected yet.");
+        "OpenXR session created. Stereo rendering active; tracking will use the USB tunnel when available.");
 
     bool sessionRunning = false;
     bool exitRenderLoop = false;
