@@ -1,6 +1,6 @@
 # Building AndroidVR Host on Android
 
-This repository now targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion pins Android NDK 28.2.13676358 and CMake 3.22.1 for native OpenXR/GLES code. The project opts out of AGP's built-in Kotlin and new DSL because it applies the external Kotlin Android plugin explicitly.
+This repository targets AGP 9.4.0, Kotlin 2.4.20, Gradle 9.6.0, JDK 17 and Android SDK 36. The Quest companion pins Android NDK 28.2.13676358 and CMake 3.22.1 for native OpenXR/GLES code. The project opts out of AGP's built-in Kotlin and new DSL because it applies the external Kotlin Android plugin explicitly.
 
 ## Import and sync
 
@@ -26,16 +26,15 @@ Run :quest-client:assembleDebug.
 
 Expected APK: quest-client/build/outputs/apk/debug/quest-client-debug.apk.
 
-Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive OpenXR session request, video decoding, hand/controller sampling and a USB tunnel listener. These source paths have not yet been built or device-tested.
+Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive OpenXR headset session, video decoding, hand/controller sampling and a USB tunnel listener. These source paths have not yet been built or device-tested.
 
 ## Wi-Fi bring-up
 
 1. Connect phone and Quest to the same trusted Wi-Fi network.
 2. On phone choose Wi-Fi and tap Start selected transport.
 3. Note the phone IP and confirm ports 47777, 47778 and 47779 are listening.
-4. Tap Start stereo test stream for the synthetic source, or Start PC runtime bridge for incoming PC H.264.
-5. A PC runtime client connects to phone TCP 47780; the phone forwards its frames to Quest.
-6. On Quest enter the phone IP and use Connect video preview (2D) or Start immersive OpenXR.
+4. Tap Start stereo test stream for the synthetic source.
+5. On Quest enter the phone IP and use Connect video preview (2D) or Start immersive OpenXR.
 
 ## USB bring-up
 
@@ -45,13 +44,13 @@ Sideload onto Quest 2. The app provides a 2D diagnostic preview, an immersive Op
 4. On phone tap Connect Quest over USB (ADB).
 5. Approve Android USB access on the phone and Allow USB debugging on Quest.
 6. Wait for ADB authentication and the forwarded tunnel connection.
-7. Tap Start stereo test stream or start the PC runtime bridge, then Start immersive OpenXR on Quest.
+7. Tap Start stereo test stream, then Start immersive OpenXR on Quest.
 
 The ADB private key is stored in the phone app's private files directory. Only authorize a trusted phone.
 
-## PC runtime bridge
+## Important scope note
 
-The pc-host folder contains a C++ AVRM transport client and a runtime capture adapter interface. The phone accepts OpenXR, OpenVR or Oculus-PC backend identifiers on TCP 47780. The actual SDK-specific runtime capture adapters still need implementation on Windows.
+These APKs currently prove only the phone-to-Quest transport and Quest display-client source paths. They do not yet launch Windows PCVR games on Android. The phone-side Wine/Winlator compatibility integration, shared XR session service and OpenXR/OpenVR/Oculus API bridges are planned in [ANDROID_HOST_RUNTIME.md](ANDROID_HOST_RUNTIME.md). A separate Windows PC is not part of the intended runtime architecture.
 
 ## Source-only status
 
