@@ -49,6 +49,8 @@ class RuntimeSessionService : Service() {
                 .put("session_id", sessionId)
                 .put("application_state", applicationState)
                 .put("tracking_available", latestTrackingJson != null)
+                .put("tracking_fresh", latestTrackingAtMs != 0L &&
+                    (SystemClock.elapsedRealtime() - latestTrackingAtMs) in 0L..1_000L)
                 .put("tracking_age_ms", age)
                 .put("tracking_recentered", recenterTransform != null)
                 .put("clock_sync_available", questMinusHostOffsetNs != null)
@@ -72,8 +74,8 @@ class RuntimeSessionService : Service() {
         }
 
         override fun getLatestTrackingJson(): String = synchronized(lock) {
-            val stored = latestTrackingJson ?: return@synchronized ""
-            withClockMetadataLocked(applyRecenterLocked(JSONObject(stored))).toString()
+            val sample = freshTrackingSampleLocked(1_000L) ?: return@synchronized ""
+            withClockMetadataLocked(sample).toString()
         }
 
         override fun getTrackingFrameJson(maxAgeMs: Long): String = synchronized(lock) {
@@ -87,6 +89,8 @@ class RuntimeSessionService : Service() {
                 ?: return@synchronized ""
             val result = JSONObject(configuration.toString())
                 .put("sample_time_ns", sample.optLong("time_ns"))
+                .put("predicted_display_time_ns", sample.optLong("predicted_display_time_ns"))
+                .put("predicted_display_period_ns", sample.optLong("predicted_display_period_ns"))
                 .put("time_source", sample.optString("time_source"))
                 .put("coordinate_space", sample.optJSONObject("coordinate_space"))
             questMinusHostOffsetNs?.let { offset ->
@@ -120,6 +124,8 @@ class RuntimeSessionService : Service() {
             val result = JSONObject()
                 .put("type", "action_state")
                 .put("sample_time_ns", sample.optLong("time_ns"))
+                .put("predicted_display_time_ns", sample.optLong("predicted_display_time_ns"))
+                .put("predicted_display_period_ns", sample.optLong("predicted_display_period_ns"))
                 .put("time_source", sample.optString("time_source"))
                 .put("coordinate_space", sample.optJSONObject("coordinate_space"))
                 .put("actions", actions)
