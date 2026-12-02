@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "AndroidVRHost"
-include(":app")
+include(":app", ":quest-client")
