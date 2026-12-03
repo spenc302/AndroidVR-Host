@@ -28,7 +28,7 @@ Expected Android build requirements from the pinned upstream project:
 - CMake 3.22.1
 - Eigen 5.0.0; upstream downloads it during the build if no local Eigen CMake package is configured.
 
-Build variant: `outOfProcessRelease` (Gradle task `assembleOutOfProcessRelease`). The resulting APK is a separate runtime package; it is not merged into the AndroidVR Host APK. AndroidIDE can open the nested `third_party/monado` Gradle project directly. Do not run the build until the source integration work is complete and the user authorizes it.
+Build variant: `outOfProcessRelease` (Gradle task `assembleOutOfProcessRelease`). The resulting APK is a separate runtime package; it is not merged into the AndroidVR Host APK. AndroidIDE can open the nested `third_party/monado` Gradle project directly. The source-preparation command is `sh tools/prepare-monado.sh`; the separate build command, intentionally not run, is `sh tools/build-monado-runtime.sh`. Do not run the build until the source integration work is complete and the user authorizes it.
 
 ## What the upstream APK does and does not provide
 
