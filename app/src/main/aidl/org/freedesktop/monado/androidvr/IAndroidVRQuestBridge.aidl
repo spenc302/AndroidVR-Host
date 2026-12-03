@@ -1,5 +1,7 @@
 package org.freedesktop.monado.androidvr;
 
+import android.view.Surface;
+
 interface IAndroidVRQuestBridge {
     oneway void updateHeadPose(
         long hostMonotonicTimeNs,
@@ -21,4 +23,7 @@ interface IAndroidVRQuestBridge {
         in int[] heights,
         long displayPeriodNs
     );
+
+    void setOutputSurface(in Surface surface);
+    void clearOutputSurface();
 }
