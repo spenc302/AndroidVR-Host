@@ -40,18 +40,18 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [ ] Remove remaining diagnostic-only UI from the normal gaming flow
 
 ## v0.5 — Windows execution environment
-- [ ] Integrate Wine/Winlator as a managed phone-side runtime (not a desktop shell)
-- [ ] Integrate ARM64 translation for supported Windows game binaries
-- [ ] Runtime install/update lifecycle and container/profile management
+- [ ] Expose the spenc302/Winlator Wine/Box64 engine through a headless Android service/API (not its desktop UI)
+- [ ] Integrate and report Box64 configuration for supported x86-64 Windows game binaries
+- [ ] Add AndroidVR runtime adapter for Winlator rootfs, containers, storage mappings and per-game profiles
 - [ ] Game launch, process monitoring, suspend/resume and cleanup
 - [ ] Controller and input mapping from Quest to Windows games
 - [ ] Define supported game compatibility tiers and per-title profiles
 
 ## v0.6 — Windows VR compatibility
-- [ ] Windows-ABI OpenXR loader/runtime bridge inside the compatibility environment
-- [ ] OpenVR compatibility path for titles that require it
-- [ ] IPC protocol from Windows VR ABI bridge to native Android XR session
-- [ ] Forward Quest HMD pose, views, controllers, hand tracking and haptics
+- [ ] Implement Windows-ABI OpenXR guest runtime/loader and manifest inside the Winlator environment
+- [ ] Implement OpenVR compatibility path for titles that require it
+- [x] Add Android-side authenticated loopback IPC host for Windows VR guest (127.0.0.1:47900)\n- [ ] Implement Windows guest IPC client and secure token injection from game launcher
+- [ ] Map Quest HMD pose, views, controllers, hand tracking and haptics through Windows ABI
 - [ ] Connect Windows game graphics output to native compositor/encoder
 - [ ] Handle frame timing, swapchain ownership, synchronization and recovery
 
