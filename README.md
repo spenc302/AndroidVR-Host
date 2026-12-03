@@ -6,7 +6,7 @@ The Android phone is the compute host. Quest is the stereo display, tracking and
 
 ## Product architecture
 
-- **Phone execution:** Discover and launch installed Android apps through the native app library. Android-native apps do not require Winlator. Windows PCVR compatibility is optional and separate, with substantial per-game/API/driver/GPU constraints.
+- **Phone execution:** Discover and launch installed Android apps through the native app library. Android-native apps run directly on the phone. Windows execution and desktop PCVR compatibility are outside this project's scope.
 - **Shared XR session:** A foreground Android Binder/AIDL coordinator provides lifecycle, freshness-checked Quest tracking, per-eye view configuration/poses, normalized controller action states, yaw recentering and haptic dispatch. It is not yet an OpenXR runtime or compositor.
 - **OpenXR runtime base:** Monado v25.1.0 is pinned as an upstream submodule and provides the Android runtime APK, loader discovery metadata, OpenXR API implementation and compositor framework. AndroidVR now has a signature-protected Quest tracking bridge, Quest view-configuration injection and a Monado compositor output-surface path feeding the phone's H.264 encoder. Controller/action integration and verification remain in progress.
 - **API target:** Native Android OpenXR is the sole application-facing XR API target.
