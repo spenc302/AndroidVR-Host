@@ -38,7 +38,7 @@ The default Android device prober in this release is the Android sensor/Cardboar
 
 ## AndroidVR integration boundary
 
-The phone host remains the application compute host. Quest remains the physical display, tracking and controller endpoint. The target data path is:
+The phone host runs Windows games locally under the planned Wine/Winlator compatibility environment and hosts the native XR runtime. Quest remains the physical display, tracking and controller endpoint. The target data path is:
 
 1. Quest companion samples head, eye, controller and hand data using Quest's OpenXR runtime.
 2. AndroidVR Host validates and timestamps the sample, retaining the existing USB/Wi-Fi failover behavior.
@@ -82,7 +82,7 @@ The following source changes are present in the AndroidVR patch and host project
 
 ## Application scope
 
-This runtime integration targets native ARM64 Android OpenXR applications installed on the phone. Windows-ABI applications and desktop PCVR compatibility are not part of AndroidVR Host.
+Monado is the native Android XR runtime/compositor foundation. Windows game processes running under Wine/Winlator require a separate Windows-ABI OpenXR/OpenVR bridge; Monado's Android runtime is not directly loadable by those processes. The bridge-to-Monado IPC path remains to be implemented.
 
 ## Verification gate
 
