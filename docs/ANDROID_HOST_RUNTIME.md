@@ -1,63 +1,51 @@
-# Android-hosted VR application runtime
+# Android phone host runtime
 
 ## Goal
 
-Run supported VR applications on the Android phone and present them on Quest 2. The phone is the compute host; Quest is the headset and input endpoint. No desktop PC participates in the runtime.
+Run supported Windows games locally on the Android phone and present them on Quest 2. The Android app is the gaming dashboard, not a Windows desktop shell. The phone is the compute host; Quest is the headset and input endpoint.
 
-## Runtime flow
+## Intended runtime flow
 
 ```text
-Android-native or supported phone-side application
+Android gaming dashboard
+  |-- Steam / other library connectors
+  |-- per-game profiles and launch controls
   v
-Native Android OpenXR runtime
+Wine / Winlator + ARM64 translation
   v
-AndroidVR session service on phone <---- Quest tracking/actions/haptics
+Windows game process
+  |-- Windows OpenXR / OpenVR compatibility bridge
   v
-Per-eye application frame source -> Android MediaCodec
+Native Android XR session + Monado compositor
+  |<---- Quest tracking / actions / haptics
   v
-Wi-Fi or phone-host USB transport
+MediaCodec stereo encoder
+  v
+USB or Wi-Fi
   v
 Quest companion -> Quest OpenXR compositor -> displays
 ```
 
-This architecture runs native Android applications on the phone. It does not include a Windows execution environment, Wine/Winlator integration or desktop PCVR compatibility.
+The Windows execution environment, game-library connectors and Windows-facing VR bridge are required product layers. They are not implemented merely by having the native Android Monado runtime.
 
-## Implemented source foundations
+## Existing source foundations
 
-- Native Android app discovery, search and launch.
-- Khronos immersive-HMD category detection for apps that advertise it.
-- Quest native OpenXR client with stereo swapchains, video decode-to-texture, head/controller/hand tracking and haptic output.
-- Phone-host Wi-Fi and ADB-over-USB transport foundations, with USB-preferred video and a live Wi-Fi standby receiver that takes over when USB video goes stale.
-- Android MediaCodec stereo diagnostic stream and user-consented mono MediaProjection mirror.
-- Started/bound connected-device foreground Binder service with lifecycle state, validated Quest-monotonic samples, clock offset estimation and haptic dispatch.
-- Freshness-checked tracking-frame access (1-1000 ms), monotonic sample timestamp rejection and view-configuration access.
-- Normalized left/right controller action state: grip pose, trigger, squeeze, thumbstick, primary/secondary/menu and stick-click.
-- Yaw-only recenter plus translation of head, controller and hand-joint poses into a recentered local coordinate space.
+- Native Android dashboard and phone-host session services.
+- Quest native OpenXR client with stereo swapchains, video decode-to-texture, head/controller/hand sampling and haptic output.
+- Phone-host Wi-Fi and ADB-over-USB transport foundations, with USB-preferred video and Wi-Fi standby/failover.
+- Android MediaCodec stereo diagnostic stream and user-consented mono screen mirror.
+- Monado Android runtime integration patches for Quest head pose, view configuration, controller-state transport and compositor output.
 
-These are source-level foundations only. No builds, tests or hardware verification have been performed. The Binder coordinator is not a Khronos OpenXR runtime and is not discoverable by third-party OpenXR applications.
+## Required Windows gaming work
 
-## Remaining runtime work
+- Add a contained Wine/Winlator runtime integration suitable for ARM64 Android.
+- Select and integrate the appropriate ARM64 x86/x86-64 translation path; Box64 is a candidate, not a guarantee for every title.
+- Add a native Android game-library dashboard and adapters for Steam and other supported libraries.
+- Implement per-game launch profiles, environment setup, storage mapping and controller mapping.
+- Build a Windows-ABI OpenXR runtime/loader bridge for Windows games, plus OpenVR compatibility where required.
+- Connect the Windows-facing XR bridge to the native Android XR session through a documented IPC protocol.
+- Implement the graphics translation and eye-image handoff required for low-latency stereo output.
 
-### OpenXR runtime and broker
-- Integrate a real Android OpenXR runtime library and its supported service architecture.
-- Register it through the Khronos Android runtime broker only after the actual shared library and service are present.
-- Implement OpenXR system/view queries, frame timing, spaces, action sets, swapchains, frame submission and lifecycle.
-- Connect the runtime's HMD driver to the Quest-fed tracking stream and its compositor to the phone encoder.
+## Status and constraints
 
-### Graphics and media
-- Capture actual left/right eye swapchain images from an application.
-- Prefer GPU resource sharing with explicit synchronization; retain a bounded copy/readback fallback.
-- Feed MediaCodec and existing USB/Wi-Fi transport with per-eye layout and frame timing.
-
-### Session hardening
-- Extend recenter to explicit app reference-space offsets and persist/reconcile them across reconnects.
-- Add clock drift estimation and predicted display-time/pose prediction.
-- Add robust controller/hand validity, stale-sample and transport-loss policies.
-- Add audio transport, authentication, encryption, adaptive bitrate and telemetry.
-
-## Development constraints
-
-- Phone-only development is the target workflow.
-- USB and Wi-Fi are developed together. Phone is USB host; Quest is downstream USB device.
-- Do not run builds, tests or GitHub Actions until explicitly authorized.
-- Colab may help with portable cross-compilation, but cannot verify phone/Quest hardware.
+These are source-level foundations and architectural tasks only. Windows game execution, library access and Windows VR compatibility are not yet implemented or verified. No builds, tests or hardware verification have been performed. Phone-only development remains the target; USB and Wi-Fi are developed together, and the phone remains USB host.
