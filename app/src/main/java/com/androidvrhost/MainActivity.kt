@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private var session = SessionState()
     private var runtimeSession: IRuntimeSession? = null
     private var monadoQuestBridge: MonadoQuestBridge? = null
+    private var monadoOutputActive = false
     @Volatile private var latestClockOffsetNs: Long? = null
     @Volatile private var latestClockRoundTripNs: Long? = null
     private var runtimeServiceBound = false
@@ -236,7 +237,11 @@ class MainActivity : Activity() {
             setOnClickListener { startStereoTestStream() }
         })
         page.addView(Button(this).apply {
-            text = "Stop video source"
+            text = "Start Monado OpenXR output"
+            setOnClickListener { startMonadoOutputStream() }
+        })
+        page.addView(Button(this).apply {
+            text = "Stop video source (close XR app first)"
             setOnClickListener { stopStereoTestStream() }
         })
         page.addView(Button(this).apply {
@@ -603,6 +608,74 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun startMonadoOutputStream() {
+        if (mediaPipeline != null) {
+            lastMessage = "Another video source is already running. Stop it before starting Monado output."
+            refresh()
+            return
+        }
+        val bridge = monadoQuestBridge
+        if (bridge == null || !bridge.isConnected()) {
+            bridge?.bind()
+            lastMessage = "Connecting to the Monado runtime bridge. Wait for the connection message, then start OpenXR output again."
+            refresh()
+            return
+        }
+        if (mediaServer == null) {
+            mediaServer = MediaTcpServer { message ->
+                runOnUiThread {
+                    if (message.startsWith("Media receiver connected")) mediaPipeline?.requestKeyFrame()
+                    lastMessage = message
+                    refresh()
+                }
+            }.also { it.start() }
+        } else if (mediaServer?.isRunning == false) {
+            mediaServer?.start()
+        }
+
+        val (width, height) = bridge.recommendedPackedOutputSize()
+        try {
+            val pipeline = PhoneMediaPipeline(
+                mediaServer = checkNotNull(mediaServer),
+                width = width,
+                height = height,
+                bitRate = 24_000_000,
+                frameRate = 60,
+                onError = { message ->
+                    runOnUiThread {
+                        lastMessage = "Monado H.264 output error: $message"
+                        refresh()
+                    }
+                },
+                onEncodedAccessUnit = { unit, frameWidth, frameHeight, frameId, packedStereo ->
+                    if ((unit.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        cachedUsbCodecConfig = unit
+                        cachedUsbPackedStereo = packedStereo
+                        cachedUsbWidth = frameWidth
+                        cachedUsbHeight = frameHeight
+                    }
+                    forwardEncodedUnitToUsbOrWifi(unit, frameWidth, frameHeight, frameId, packedStereo)
+                },
+                sendToWifi = { usbTunnelClient == null }
+            )
+            val outputSurface = pipeline.start()
+            if (!bridge.setOutputSurface(outputSurface)) {
+                pipeline.stop()
+                lastMessage = "Could not pass the encoder surface to Monado. Check that the runtime bridge is connected and both APKs use the same signing key."
+                refresh()
+                return
+            }
+            mediaPipeline = pipeline
+            monadoOutputActive = true
+            val route = if (usbTunnelClient != null) "USB with Wi-Fi fallback" else "Wi-Fi"
+            lastMessage = "Monado compositor output surface ready at ${width}x${height}. Launch a native OpenXR app from the phone library. Video route: $route. Close the XR app before stopping this source."
+        } catch (error: Exception) {
+            stopStereoTestStream()
+            lastMessage = "Unable to start Monado output: ${error.message ?: error.javaClass.simpleName}"
+        }
+        refresh()
+    }
+
     private fun recordClockSyncFromQuest(hostSendNs: Long, questReceiveNs: Long, questSendNs: Long) {
         val hostReceiveNs = SystemClock.elapsedRealtimeNanos()
         if (hostSendNs < 0L || questReceiveNs < 0L || questSendNs < questReceiveNs || hostReceiveNs < hostSendNs) return
@@ -868,6 +941,10 @@ class MainActivity : Activity() {
     }
 
     private fun stopStereoTestStream() {
+        if (monadoOutputActive) {
+            runCatching { monadoQuestBridge?.clearOutputSurface() }
+            monadoOutputActive = false
+        }
         stopScreenCapture()
         testPatternRenderer?.stop()
         testPatternRenderer = null
