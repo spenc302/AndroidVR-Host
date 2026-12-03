@@ -2,10 +2,18 @@
 
 This directory is reserved for the Windows ABI components required by Windows games running locally under Wine/Winlator.
 
-Planned components:
-- Windows OpenXR loader/runtime bridge.
-- OpenVR compatibility path for games that require it.
-- Versioned IPC client to the native AndroidVR XR session.
-- Windows-side pose, action, haptic, timing and swapchain translation.
+## Required guest components
 
-This is not a desktop-PC host and does not contain a Windows desktop shell. The components execute in the phone-side compatibility environment. No implementation is present yet; see `docs/WINDOWS_GAMING_RUNTIME.md`.
+- Windows OpenXR loader/runtime implementation and manifest.
+- OpenVR compatibility path for titles that require it.
+- IPC client for the Android host's authenticated loopback bridge at `127.0.0.1:47900`.
+- Translation for HMD pose, views, controller actions, hand tracking, haptics, predicted timing, swapchains and session lifecycle.
+- Graphics handoff from the translated Windows game renderer to the native Android compositor/encoder.
+
+The Android-side IPC server exists in `app/.../WindowsVrBridgeServer.kt`. Its random authentication token must be passed to the guest process through a protected launch environment, never placed in a world-readable file or log.
+
+## Winlator backend
+
+The intended engine source is the maintained [spenc302/winlator](https://github.com/spenc302/winlator) fork. AndroidVR should use its Wine/Box64 runtime and container machinery through a headless API. Do not launch the Winlator desktop UI as AndroidVR's normal game experience.
+
+No Windows ABI guest DLL/runtime is implemented in this directory yet.
