@@ -1068,9 +1068,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopStereoTestStream()
         monadoQuestBridge?.close()
         monadoQuestBridge = null
-        stopStereoTestStream()
         stopUsbTunnel()
         wifiServer?.stop()
         wifiServer = null
