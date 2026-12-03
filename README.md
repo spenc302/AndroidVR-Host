@@ -21,7 +21,7 @@ The Android phone is the compute host. Quest is the stereo display, tracking and
 - Media: Android MediaCodec encoder and synthetic packed-stereo diagnostic source.
 - Android app library: native installed-app discovery, OpenXR immersive-category detection, search and launch. App discovery does not guarantee immersive compatibility.
 - Screen mirroring: user-consented MediaProjection capture streams mono 2D phone content to both Quest eyes; this does not synthesize stereo.
-- Runtime session service: validated tracking, freshness checks, per-eye view metadata, normalized controller action states, yaw recenter/origin translation and haptic dispatch. It remains an internal same-app contract; the separately packaged Monado runtime is the application-facing OpenXR implementation. The first bridge slice forwards the validated, recentered Quest head pose into Monado's Android HMD driver.
+- Runtime session service: validated tracking, freshness checks, per-eye view metadata, normalized controller action states, yaw recenter/origin translation and haptic dispatch. It remains an internal same-app contract; the separately packaged Monado runtime is the application-facing OpenXR implementation. The bridge forwards validated, recentered Quest head pose and controller action samples into Monado's Android runtime; the controller samples still need XRT device/action exposure.
 
 **The source has not been built or hardware-verified.** The diagnostic chart proves neither game compatibility nor end-to-end VR operation.
 
