@@ -4,7 +4,7 @@ This folder defines the phone-hosted VR API compatibility architecture. The prim
 
 ## API targets
 
-- `openxr/` — native Android OpenXR runtime loaded by the Khronos Android loader. This is the first end-to-end target and does not require Winlator.
+- `openxr/` — native Android OpenXR runtime based on the pinned Monado v25.1.0 upstream Android APK. The Quest-fed driver and compositor output bridge are the remaining AndroidVR integration work.
 - `openvr/` — OpenVR compatibility shim for selected Windows-ABI applications in an optional Wine/Winlator environment.
 - `oculus/` — Oculus PC API compatibility shim for selected Windows-ABI applications in an optional Wine/Winlator environment.
 - `common/` — shared XR session semantics: virtual device/view model, tracking/input state, frame submission, haptics, timing and service boundary.
@@ -13,9 +13,9 @@ All three API families are in the architecture from the beginning, but they do n
 
 ## Host boundary
 
-The Android host currently has an app-private Binder/AIDL control service for app lifecycle state and latest Quest tracking samples. It is non-exported and is not yet the cross-application service required by a real Android OpenXR runtime. The eventual runtime needs a proper loader-visible native library, Android runtime discovery/broker registration, and a narrowly protected service/resource-sharing design for client applications.
+The Android host has an app-private Binder/AIDL control service for app lifecycle state and latest Quest tracking samples. It remains private. Monado is now pinned under `third_party/monado`; its upstream Android target supplies the loader-visible runtime APK, native OpenXR library and Khronos runtime-service metadata. AndroidVR still needs a protected cross-package Quest-data bridge into Monado and a compositor output sink connected to MediaCodec.
 
-The old loopback JSON socket and pairing token have been removed. GPU resource sharing and frame submission remain future work.
+The old loopback JSON socket and pairing token have been removed. Do not reintroduce an unauthenticated loopback bridge. GPU resource sharing and frame submission remain future work. See [the Monado integration notes](../docs/MONADO_INTEGRATION.md).
 
 ## Optional Windows compatibility
 
