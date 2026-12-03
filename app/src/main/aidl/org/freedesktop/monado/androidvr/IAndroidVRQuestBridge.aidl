@@ -13,4 +13,12 @@ interface IAndroidVRQuestBridge {
         boolean positionValid,
         boolean orientationValid
     );
+
+    oneway void updateViewConfiguration(
+        int viewCount,
+        in float[] fovAngles,
+        in int[] widths,
+        in int[] heights,
+        long displayPeriodNs
+    );
 }
