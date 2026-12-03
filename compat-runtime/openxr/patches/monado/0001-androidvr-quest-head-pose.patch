@@ -1,43 +1,32 @@
 diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
-index 0000000..0000000 100644
 --- a/src/xrt/drivers/android/android_sensors.h
 +++ b/src/xrt/drivers/android/android_sensors.h
-@@ -40,6 +40,12 @@ struct android_device *
+@@ -49,3 +49,7 @@
+ struct xrt_device *
  android_device_create(void);
  
-+/*
-+ * Update the Android HMD driver's pose from the AndroidVR Quest bridge.
-+ * timestamp_ns must use the phone's CLOCK_MONOTONIC time domain.
-+ */
++/* Quest pose is expressed in the phone CLOCK_MONOTONIC time domain. */
 +void android_sensors_update_quest_pose(int64_t timestamp_ns, float px, float py, float pz,
 +                                       float qx, float qy, float qz, float qw,
 +                                       bool position_valid, bool orientation_valid);
- 
- /*
-  *
+
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
-index 0000000..0000000 100644
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -14,6 +14,9 @@
- #include "android/android_custom_surface.h"
- 
+@@ -28,3 +28,6 @@
  #include <xrt/xrt_config_android.h>
+ 
 +#include "os/os_time.h"
 +
 +#include <pthread.h>
- 
  // Workaround to avoid the inclusion of "android_native_app_glue.h.
- #ifndef LOOPER_ID_USER
-@@ -21,6 +24,39 @@
- #define LOOPER_ID_USER 3
+
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -34,4 +34,24 @@
  #endif
  
-+/*
-+ * The Quest bridge runs in the Monado Android service process. Keep only the
-+ * latest pose: OpenXR asks for the pose needed by the next frame, and stale
-+ * samples must never be presented as currently tracked.
-+ */
 +static pthread_mutex_t g_quest_pose_mutex = PTHREAD_MUTEX_INITIALIZER;
 +static struct xrt_pose g_quest_pose;
 +static int64_t g_quest_pose_timestamp_ns = 0;
@@ -46,15 +35,9 @@ index 0000000..0000000 100644
 +
 +void
 +android_sensors_update_quest_pose(int64_t timestamp_ns,
-+                                  float px,
-+                                  float py,
-+                                  float pz,
-+                                  float qx,
-+                                  float qy,
-+                                  float qz,
-+                                  float qw,
-+                                  bool position_valid,
-+                                  bool orientation_valid)
++                                  float px, float py, float pz,
++                                  float qx, float qy, float qz, float qw,
++                                  bool position_valid, bool orientation_valid)
 +{
 +	pthread_mutex_lock(&g_quest_pose_mutex);
 +	g_quest_pose.position = (struct xrt_vec3){px, py, pz};
@@ -64,28 +47,46 @@ index 0000000..0000000 100644
 +	g_quest_orientation_valid = orientation_valid;
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +}
-+
  
  // 60 events per second (in us).
- #define POLL_RATE_USEC (1000L / 60) * 1000
-@@ -190,20 +226,43 @@ android_device_get_tracked_pose(struct xrt_device *xdev,
-                                 int64_t at_timestamp_ns,
-                                 struct xrt_space_relation *out_relation)
- {
+
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -309,21 +309,45 @@
+-static xrt_result_t
+-android_device_get_tracked_pose(struct xrt_device *xdev,
+-                                enum xrt_input_name name,
+-                                int64_t at_timestamp_ns,
+-                                struct xrt_space_relation *out_relation)
+-{
 -	(void)at_timestamp_ns;
 -
- 	struct android_device *d = android_device(xdev);
+-	struct android_device *d = android_device(xdev);
 -
- 	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
+-	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
 -	new_relation.pose.orientation = d->fusion.rot;
 -
 -	//! @todo assuming that orientation is actually currently tracked.
 -	new_relation.relation_flags = (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
 -	                                                              XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
 -	                                                              XRT_SPACE_RELATION_POSITION_VALID_BIT);
+-
+-	*out_relation = new_relation;
+-	return XRT_SUCCESS;
+-}
++static xrt_result_t
++android_device_get_tracked_pose(struct xrt_device *xdev,
++                                enum xrt_input_name name,
++                                int64_t at_timestamp_ns,
++                                struct xrt_space_relation *out_relation)
++{
++	struct android_device *d = android_device(xdev);
++	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
 +	const int64_t now_ns = os_monotonic_get_ns();
 +	bool quest_pose_fresh = false;
 +	bool quest_orientation_valid = false;
++
 +	pthread_mutex_lock(&g_quest_pose_mutex);
 +	const int64_t age_ns = now_ns - g_quest_pose_timestamp_ns;
 +	quest_pose_fresh = g_quest_pose_timestamp_ns > 0 && age_ns >= 0 && age_ns <= 100000000LL;
@@ -104,11 +105,7 @@ index 0000000..0000000 100644
 +	}
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +
-+	/*
-+	 * Preserve the upstream phone-IMU orientation fallback while the Quest
-+	 * bridge is disconnected. The fallback is explicitly 3DoF: do not mark
-+	 * its zero position as valid or tracked.
-+	 */
++	/* Use phone IMU orientation only as an explicit 3DoF fallback. */
 +	if (!quest_orientation_valid) {
 +		os_mutex_lock(&d->lock);
 +		new_relation.pose.orientation = d->fusion.rot;
@@ -118,25 +115,24 @@ index 0000000..0000000 100644
 +		                                   XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT);
 +	}
 +
++	(void)name;
 +	(void)at_timestamp_ns;
- 
- 	*out_relation = new_relation;
- 	return XRT_SUCCESS;
-@@ -338,7 +397,7 @@ android_device_create(void)
- 	ANDROID_DEBUG(d, "Created device!");
- 
++	*out_relation = new_relation;
++	return XRT_SUCCESS;
++}
+
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -443,2 +443,2 @@
  	d->base.supported.orientation_tracking = true;
 -	d->base.supported.position_tracking = false;
 +	d->base.supported.position_tracking = true;
- 
- 	return d;
- }
+
 diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/service-lib/CMakeLists.txt
-index 0000000..0000000 100644
 --- a/src/xrt/targets/service-lib/CMakeLists.txt
 +++ b/src/xrt/targets/service-lib/CMakeLists.txt
-@@ -17,3 +17,9 @@ target_link_libraries(
- 		target_instance
+@@ -16,2 +16,7 @@
  		xrt-external-jni-wrap
  	)
 +
@@ -144,18 +140,18 @@ index 0000000..0000000 100644
 +	target_link_libraries(monado-service PRIVATE drv_android)
 +	target_include_directories(monado-service PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../drivers")
 +endif()
+
 diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
-index 0000000..0000000 100644
 --- a/src/xrt/targets/service-lib/service_target.cpp
 +++ b/src/xrt/targets/service-lib/service_target.cpp
-@@ -23,6 +23,7 @@
+@@ -24,1 +24,2 @@
  #include "android/android_globals.h"
 +#include "android/android_sensors.h"
- 
- #include <chrono>
- #include <memory>
-@@ -167,3 +168,27 @@ Java_org_freedesktop_monado_ipc_MonadoImpl_nativeShutdownServer(JNIEnv *env, jobject thiz)
- 
+
+diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
+--- a/src/xrt/targets/service-lib/service_target.cpp
++++ b/src/xrt/targets/service-lib/service_target.cpp
+@@ -223,2 +223,18 @@
  	return IpcServerHelper::instance().shutdownServer();
  }
 +
@@ -164,13 +160,8 @@ index 0000000..0000000 100644
 +	JNIEnv *env,
 +	jobject thiz,
 +	jlong timestamp_ns,
-+	jfloat px,
-+	jfloat py,
-+	jfloat pz,
-+	jfloat qx,
-+	jfloat qy,
-+	jfloat qz,
-+	jfloat qw,
++	jfloat px, jfloat py, jfloat pz,
++	jfloat qx, jfloat qy, jfloat qz, jfloat qw,
 +	jboolean position_valid,
 +	jboolean orientation_valid)
 +{
@@ -179,11 +170,11 @@ index 0000000..0000000 100644
 +	android_sensors_update_quest_pose(timestamp_ns, px, py, pz, qx, qy, qz, qw,
 +	                                  position_valid == JNI_TRUE, orientation_valid == JNI_TRUE);
 +}
+
 diff --git a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml b/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
-index 0000000..0000000 100644
 --- a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
 +++ b/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
-@@ -9,6 +9,10 @@
+@@ -7,4 +7,8 @@
          SPDX-License-Identifier: BSL-1.0
      -->
  
@@ -192,11 +183,12 @@ index 0000000..0000000 100644
 +        android:protectionLevel="signature" />
 +
      <!-- We may try to use OpenGL|ES 3.0 -->
-@@ -60,6 +64,13 @@
-             <meta-data
+@@ -78,8 +82,17 @@
                  android:name="org.khronos.openxr.OpenXRRuntime.MajorVersion"
                  android:value="1" />
-@@
+ 
+             <intent-filter>
+                 <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
              </intent-filter>
          </service>
 +
@@ -209,14 +201,13 @@ index 0000000..0000000 100644
 +            </intent-filter>
 +        </service>
      </application>
- 
- </manifest>
+
 diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
 new file mode 100644
-index 0000000..0000000
 --- /dev/null
 +++ b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: BSL-1.0
 +package org.freedesktop.monado.androidvr;
 +
 +interface IAndroidVRQuestBridge {
@@ -235,10 +226,10 @@ index 0000000..0000000
 +}
 diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
 new file mode 100644
-index 0000000..0000000 100644
 --- /dev/null
 +++ b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: BSL-1.0
 +package org.freedesktop.monado.androidvr;
 +
 +import android.app.Service;
@@ -253,19 +244,11 @@ index 0000000..0000000 100644
 +
 +    private final IAndroidVRQuestBridge.Stub binder = new IAndroidVRQuestBridge.Stub() {
 +        @Override
-+        public void updateHeadPose(
-+                long hostMonotonicTimeNs,
-+                float positionX,
-+                float positionY,
-+                float positionZ,
-+                float orientationX,
-+                float orientationY,
-+                float orientationZ,
-+                float orientationW,
-+                boolean positionValid,
-+                boolean orientationValid) {
-+            nativeUpdateHeadPose(
-+                    hostMonotonicTimeNs,
++        public void updateHeadPose(long hostMonotonicTimeNs,
++                float positionX, float positionY, float positionZ,
++                float orientationX, float orientationY, float orientationZ, float orientationW,
++                boolean positionValid, boolean orientationValid) {
++            nativeUpdateHeadPose(hostMonotonicTimeNs,
 +                    positionX, positionY, positionZ,
 +                    orientationX, orientationY, orientationZ, orientationW,
 +                    positionValid, orientationValid);
@@ -277,15 +260,8 @@ index 0000000..0000000 100644
 +        return binder;
 +    }
 +
-+    private static native void nativeUpdateHeadPose(
-+            long hostMonotonicTimeNs,
-+            float positionX,
-+            float positionY,
-+            float positionZ,
-+            float orientationX,
-+            float orientationY,
-+            float orientationZ,
-+            float orientationW,
-+            boolean positionValid,
-+            boolean orientationValid);
++    private static native void nativeUpdateHeadPose(long hostMonotonicTimeNs,
++            float positionX, float positionY, float positionZ,
++            float orientationX, float orientationY, float orientationZ, float orientationW,
++            boolean positionValid, boolean orientationValid);
 +}
