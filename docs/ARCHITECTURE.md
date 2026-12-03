@@ -42,7 +42,7 @@ The private Binder contract currently provides:
 7. Yaw-only recenter and translation of head, eye, controller and hand-joint poses.
 8. Haptic dispatch back to Quest.
 
-The next OpenXR work must connect Monado's XRT device driver and compositor to Quest tracking, controller input and the MediaCodec output path. The private Binder contract alone cannot be advertised to the Khronos loader as a runtime.
+The first OpenXR integration slice now forwards validated, recentered Quest head poses through a signature-protected AIDL service into Monado's Android HMD driver. The next work must add Quest per-eye view configuration, controller/action devices and connect Monado's compositor to the MediaCodec output path. The private Binder contract alone cannot be advertised to the Khronos loader as a runtime.
 
 ## Rendering and media
 
