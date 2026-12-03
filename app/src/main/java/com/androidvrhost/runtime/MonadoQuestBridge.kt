@@ -159,6 +159,8 @@ class MonadoQuestBridge(
     fun recommendedPackedOutputSize(): Pair<Int, Int> =
         Pair(recommendedOutputWidth, recommendedOutputHeight)
 
+    fun isConnected(): Boolean = remote != null
+
     fun setOutputSurface(surface: Surface): Boolean {
         val target = remote ?: return false
         return runCatching {
