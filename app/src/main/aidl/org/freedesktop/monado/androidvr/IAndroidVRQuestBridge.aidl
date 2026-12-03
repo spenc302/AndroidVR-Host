@@ -1,0 +1,16 @@
+package org.freedesktop.monado.androidvr;
+
+interface IAndroidVRQuestBridge {
+    oneway void updateHeadPose(
+        long hostMonotonicTimeNs,
+        float positionX,
+        float positionY,
+        float positionZ,
+        float orientationX,
+        float orientationY,
+        float orientationZ,
+        float orientationW,
+        boolean positionValid,
+        boolean orientationValid
+    );
+}
