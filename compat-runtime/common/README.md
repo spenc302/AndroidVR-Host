@@ -1,5 +1,5 @@
-# Common phone-side XR session service
+# Shared XR session contract
 
-This module owns the shared AndroidVR session, Quest-derived tracking/input state, timing, coordinate transforms, eye-image submission contract, capability negotiation and haptic return.
+Shared session semantics for Quest tracking, controller and hand input, predicted timing, recentering, frame submission and haptic return.
 
-The logical contract is defined in [COMMON_SESSION.md](../COMMON_SESSION.md) and is consumed by the native Android OpenXR runtime integration.
+This contract is intended to serve both the native Android runtime and the planned Windows-ABI bridge. It is not itself an OpenXR runtime or Windows compatibility layer.
