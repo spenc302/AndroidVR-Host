@@ -22,5 +22,5 @@ fi
 
 git -C "$MONADO" apply --check "$PATCH"
 git -C "$MONADO" apply "$PATCH"
-echo "Applied AndroidVR Quest head-pose integration patch to Monado."
+echo "Applied AndroidVR Quest tracking, view-configuration and compositor-output integration patch to Monado."
 echo "The submodule working tree is intentionally modified; rerun this script after a clean checkout."
