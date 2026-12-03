@@ -638,13 +638,23 @@ class MainActivity : Activity() {
             mediaServer?.start()
         }
 
-        val (width, height) = bridge.recommendedPackedOutputSize()
-        try {
-            val pipeline = PhoneMediaPipeline(
+        val (recommendedWidth, recommendedHeight) = bridge.recommendedPackedOutputSize()
+        var width = recommendedWidth
+        var height = recommendedHeight
+        var activePipeline: PhoneMediaPipeline? = null
+        var outputSurface: Surface? = null
+        var lastEncoderError: Exception? = null
+        val candidates = listOf(
+            recommendedWidth to recommendedHeight,
+            2560 to 1440,
+            1920 to 1080
+        ).distinct()
+        for ((candidateWidth, candidateHeight) in candidates) {
+            val candidate = PhoneMediaPipeline(
                 mediaServer = checkNotNull(mediaServer),
-                width = width,
-                height = height,
-                bitRate = 24_000_000,
+                width = candidateWidth,
+                height = candidateHeight,
+                bitRate = if (candidateWidth >= 3000) 24_000_000 else 14_000_000,
                 frameRate = 60,
                 onError = { message ->
                     runOnUiThread {
@@ -663,21 +673,35 @@ class MainActivity : Activity() {
                 },
                 sendToWifi = { usbTunnelClient == null }
             )
-            val outputSurface = pipeline.start()
-            if (!bridge.setOutputSurface(outputSurface)) {
-                pipeline.stop()
-                lastMessage = "Could not pass the encoder surface to Monado. Check that the runtime bridge is connected and both APKs use the same signing key."
-                refresh()
-                return
+            try {
+                outputSurface = candidate.start()
+                activePipeline = candidate
+                width = candidateWidth
+                height = candidateHeight
+                break
+            } catch (error: Exception) {
+                runCatching { candidate.stop() }
+                lastEncoderError = error
             }
-            mediaPipeline = pipeline
-            monadoOutputActive = true
-            val route = if (usbTunnelClient != null) "USB with Wi-Fi fallback" else "Wi-Fi"
-            lastMessage = "Monado compositor output surface ready at ${width}x${height}. Launch a native OpenXR app from the phone library. Video route: $route. Close the XR app before stopping this source."
-        } catch (error: Exception) {
-            stopStereoTestStream()
-            lastMessage = "Unable to start Monado output: ${error.message ?: error.javaClass.simpleName}"
         }
+        val pipeline = activePipeline
+        val surface = outputSurface
+        if (pipeline == null || surface == null) {
+            lastMessage = "No supported H.264 encoder size was found for Monado output: ${lastEncoderError?.message ?: "unknown encoder error"}"
+            refresh()
+            return
+        }
+        if (!bridge.setOutputSurface(surface)) {
+            pipeline.stop()
+            lastMessage = "Could not pass the encoder surface to Monado. Check that the runtime bridge is connected and both APKs use the same signing key."
+            refresh()
+            return
+        }
+        mediaPipeline = pipeline
+        monadoOutputActive = true
+        val route = if (usbTunnelClient != null) "USB with Wi-Fi fallback" else "Wi-Fi"
+        val scaled = if (width != recommendedWidth || height != recommendedHeight) " (encoder fallback; compositor will scale to this surface)" else ""
+        lastMessage = "Monado compositor output surface ready at ${width}x${height}$scaled. Launch a native OpenXR app from the phone library. Video route: $route. Close the XR app before stopping this source."
         refresh()
     }
 
