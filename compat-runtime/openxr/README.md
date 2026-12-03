@@ -4,9 +4,9 @@ Target: native Android OpenXR applications installed on the phone (ARM64). This 
 
 The eventual implementation must be a real OpenXR runtime shared library loaded by the Khronos Android OpenXR loader inside each client application's process. Android runtime discovery is not a Linux-style `active_runtime.json` lookup: the loader queries the Khronos runtime-broker ContentProvider (`org.khronos.openxr.runtime_broker` or the system broker), which finds runtime APK services advertising `org.khronos.openxr.OpenXRRuntimeService` and metadata such as `org.khronos.openxr.OpenXRRuntime.SoFilename` and `MajorVersion`. See the [Khronos Android loader specification](https://github.com/KhronosGroup/OpenXR-SDK-Source/blob/main/specification/loader/runtime.adoc). The app-private Binder service currently in AndroidVR Host is only an internal control-plane foundation; it is non-exported and is not yet the cross-application runtime service.
 
-Monado is the preferred implementation base to evaluate: it already has an Android APK/runtime target and Binder/AIDL service. AndroidVR must adapt its device side to Quest-derived tracking and its compositor output to the phone's H.264 encoder. The current AndroidVR private service is not a replacement for the Khronos runtime broker or Monado's client-facing service.
+Monado v25.1.0 is now pinned at `third_party/monado` as the runtime base. Its `src/xrt/targets/openxr_android` out-of-process APK provides the native OpenXR runtime, Khronos Android runtime-service metadata, and Monado's Android Binder/AIDL client service. Its default Android sensor driver is primarily a 3DoF Cardboard path; it is not yet the AndroidVR Quest-fed 6DoF runtime. AndroidVR must add a Quest device driver, protected tracking/action bridge, haptic return path and compositor-to-MediaCodec output sink. The app-private AndroidVR Binder service is not exposed as an OpenXR runtime.
 
-Initial end-to-end slice:
+The exact upstream pin, Android build variant and remaining integration work are documented in [docs/MONADO_INTEGRATION.md](../../docs/MONADO_INTEGRATION.md).\n\nInitial end-to-end slice:
 - implement the OpenXR runtime entry points and loader/runtime negotiation;
 - register and expose the runtime through the Android runtime discovery/broker path;
 - expose virtual HMD/system properties and stereo view configuration;
