@@ -52,10 +52,14 @@ The phone host remains the application compute host. Quest remains the physical 
 
 These are deliberately not marked complete yet:
 
-- Add an AndroidVR XRT driver with valid device, view, controller, action and haptic interfaces.
-- Add the driver to Monado's Android build and auto-prober, selecting it when a live Quest bridge is present and retaining the phone sensor/Cardboard fallback only for runtime diagnostics.
-- Add a protected AIDL bridge to Monado's runtime APK. It must reject malformed, stale and out-of-order samples, use explicit clock/coordinate conversion, and avoid exposing the phone host's private service.
-- Map Quest tracking timestamps to Monado's monotonic clock and provide predicted pose samples at the requested OpenXR display time.
+- [x] Add a first AndroidVR Quest head-pose injection patch to Monado's Android sensor HMD driver.
+- Add full AndroidVR XRT view, controller, action and haptic interfaces; the current patch covers head pose only.
+- [x] Link the patched Android sensor driver into Monado's Android service library.
+- [ ] Extend Monado's driver to consume Quest per-eye view configuration, controller poses/actions and hand joints.
+- [x] Add a signature-protected AIDL service in the Monado runtime APK and a matching AndroidVR Host client for validated/recentered Quest head poses.
+- [ ] Extend bridge validation and payloads to eye views, controllers, hand joints and haptics.
+- [x] Convert host elapsed-realtime sample timestamps into Monado's monotonic clock domain for head-pose injection.
+- [ ] Add pose history/interpolation and predicted samples at the requested OpenXR display time.
 - Route Monado haptic output actions back to the Quest companion.
 - Implement a compositor output sink for real OpenXR swapchain images. It must define image ownership, GPU synchronization, format conversion and a bounded fallback path before passing frames to MediaCodec.
 - Register the runtime APK through the upstream Khronos Android runtime-broker service metadata. Do not ship placeholder metadata or a library name until the native library is present in the APK.
