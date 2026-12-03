@@ -1,7 +1,7 @@
 diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
 --- a/src/xrt/drivers/android/android_sensors.h
 +++ b/src/xrt/drivers/android/android_sensors.h
-@@ -56,3 +56,8 @@
+@@ -56,3 +56,12 @@
  void android_sensors_update_quest_view_config(uint32_t view_count, const float *fov_angles,
                                                const int32_t *widths, const int32_t *heights,
                                                int64_t display_period_ns);
@@ -14,7 +14,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -52,6 +52,17 @@
+@@ -52,7 +52,33 @@
  static uint32_t g_quest_view_heights[2] = {0, 0};
  static float g_quest_view_fov[2][4] = {{0}};
  static int64_t g_quest_display_period_ns = 0;
@@ -52,7 +52,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
 --- a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
 +++ b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
-@@ -26,5 +26,27 @@
+@@ -26,7 +26,15 @@
          in int[] heights,
          long displayPeriodNs
      );
@@ -72,7 +72,7 @@ diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado
 diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
 --- a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
 +++ b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
-@@ -38,6 +38,22 @@
+@@ -38,6 +38,19 @@
              nativeUpdateViewConfiguration(viewCount, fovAngles, widths, heights, displayPeriodNs);
          }
  
@@ -92,7 +92,7 @@ diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado
          @Override
          public void setOutputSurface(Surface surface) {
              nativeSetOutputSurface(surface);
-@@ -54,6 +70,15 @@
+@@ -54,5 +70,11 @@
      private static native void nativeUpdateViewConfiguration(int viewCount, float[] fovAngles,
              int[] widths, int[] heights, long displayPeriodNs);
  
@@ -108,7 +108,7 @@ diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado
 diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
 --- a/src/xrt/targets/service-lib/service_target.cpp
 +++ b/src/xrt/targets/service-lib/service_target.cpp
-@@ -276,6 +276,32 @@
+@@ -276,11 +276,30 @@
  	env->ReleaseIntArrayElements(heights, h, JNI_ABORT);
  }
  
