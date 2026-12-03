@@ -61,7 +61,9 @@ These are deliberately not marked complete yet:
 - [x] Convert host elapsed-realtime sample timestamps into Monado's monotonic clock domain for head-pose injection.
 - [ ] Add pose history/interpolation and predicted samples at the requested OpenXR display time.
 - Route Monado haptic output actions back to the Quest companion.
-- Implement a compositor output sink for real OpenXR swapchain images. It must define image ownership, GPU synchronization, format conversion and a bounded fallback path before passing frames to MediaCodec.
+- [x] Add a protected Surface handoff from AndroidVR Host to Monado and prefer that Surface when Monado creates its Android compositor target.
+- [x] Add a host H.264 encoder pipeline that exposes its input Surface to Monado and routes encoded frames through the existing USB/Wi-Fi transport.
+- [ ] Verify Vulkan presentation to a MediaCodec input Surface, image ownership, GPU synchronization, format compatibility and failure recovery; no fallback compositor path is implemented yet.
 - Register the runtime APK through the upstream Khronos Android runtime-broker service metadata. Do not ship placeholder metadata or a library name until the native library is present in the APK.
 - Keep upstream source changes in a reviewable AndroidVR patch series or maintained fork; do not edit a checked-out submodule invisibly.
 
