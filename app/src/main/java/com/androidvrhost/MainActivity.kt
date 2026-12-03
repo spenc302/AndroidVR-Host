@@ -53,8 +53,6 @@ import com.androidvrhost.runtime.ScreenCaptureService
 import com.androidvrhost.runtime.IRuntimeSession
 import com.androidvrhost.runtime.RuntimeSessionService
 import com.androidvrhost.runtime.MonadoQuestBridge
-import com.androidvrhost.apps.InstalledAndroidApp
-import com.androidvrhost.apps.InstalledAppCatalog
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -70,9 +68,6 @@ class MainActivity : Activity() {
     @Volatile private var latestClockOffsetNs: Long? = null
     @Volatile private var latestClockRoundTripNs: Long? = null
     private var runtimeServiceBound = false
-    private lateinit var appSearch: EditText
-    private lateinit var appLibraryContainer: LinearLayout
-    private var installedApps: List<InstalledAndroidApp> = emptyList()
     private val screenCaptureConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             screenCaptureControl = IScreenCaptureControl.Stub.asInterface(service)
@@ -311,38 +306,6 @@ class MainActivity : Activity() {
                 refresh()
             }
         })
-
-        page.addView(text("Android app library", 20f, true).apply {
-            setPadding(0, 24, 0, 8)
-        })
-        page.addView(text(
-            "Browse and launch apps installed on the phone. Apps advertising the Khronos immersive-HMD category are marked; ordinary apps can be screen-mirrored in 2D, not converted into stereoscopic VR.",
-            13f
-        ).apply { setTextColor(0xFFB8C4D3.toInt()) })
-        appSearch = EditText(this).apply {
-            hint = "Search installed apps"
-            setSingleLine(true)
-            setTextColor(0xFFF2F5FA.toInt())
-            setHintTextColor(0xFF8291A4.toInt())
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    renderAppLibraryList(s?.toString().orEmpty())
-                }
-                override fun afterTextChanged(s: Editable?) = Unit
-            })
-        }
-        page.addView(appSearch)
-        page.addView(Button(this).apply {
-            text = "Refresh app library"
-            setOnClickListener { refreshAppLibrary() }
-        })
-        appLibraryContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 8, 0, 8)
-        }
-        page.addView(appLibraryContainer)
-        refreshAppLibrary()
 
         page.addView(text("Diagnostics", 20f, true).apply {
             setPadding(0, 24, 0, 8)
@@ -792,82 +755,6 @@ class MainActivity : Activity() {
             } else {
                 monadoQuestBridge?.publishTrackingSample(sample)
             }
-        }
-    }
-
-    private fun refreshAppLibrary() {
-        installedApps = runCatching { InstalledAppCatalog(this).listLaunchableApps() }
-            .getOrElse {
-                Toast.makeText(this, "Unable to read installed apps: ${it.message}", Toast.LENGTH_LONG).show()
-                emptyList()
-            }
-        renderAppLibraryList(appSearch.text?.toString().orEmpty())
-    }
-
-    private fun renderAppLibraryList(filter: String) {
-        if (!::appLibraryContainer.isInitialized) return
-        appLibraryContainer.removeAllViews()
-        val query = filter.trim().lowercase()
-        val matches = installedApps.filter {
-            query.isBlank() || it.label.lowercase().contains(query) ||
-                it.packageName.lowercase().contains(query)
-        }
-        appLibraryContainer.addView(TextView(this).apply {
-            text = "${matches.size} app(s) available"
-            textSize = 12f
-            setTextColor(0xFF9EADBF.toInt())
-            setPadding(0, 4, 0, 8)
-        })
-        if (matches.isEmpty()) {
-            appLibraryContainer.addView(TextView(this).apply {
-                text = "No launchable apps match this search."
-                textSize = 14f
-                setTextColor(0xFFB8C4D3.toInt())
-            })
-            return
-        }
-        matches.forEach { app ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, 3, 0, 3)
-            }
-            val iconSize = (48 * resources.displayMetrics.density).toInt()
-            row.addView(ImageView(this).apply {
-                setImageDrawable(app.icon)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-                setPadding(4, 4, 8, 4)
-            })
-            row.addView(TextView(this).apply {
-                text = "${app.label}\n${app.packageName}\n" +
-                    (if (app.advertisesOpenXr) "Advertises OpenXR immersive mode" else "Standard Android app · screen mirror mode")
-                textSize = 13f
-                setTextColor(0xFFF2F5FA.toInt())
-                setPadding(4, 4, 8, 4)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            row.addView(Button(this).apply {
-                text = "Launch"
-                setOnClickListener { launchInstalledApp(app) }
-            })
-            appLibraryContainer.addView(row)
-        }
-    }
-
-    private fun launchInstalledApp(app: InstalledAndroidApp) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
-        if (launchIntent == null) {
-            Toast.makeText(this, "No launcher activity for ${app.label}.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        runCatching {
-            runtimeSession?.setApplicationState("starting")
-            startActivity(launchIntent)
-            runtimeSession?.setApplicationState("running")
-        }.onFailure {
-            runCatching { runtimeSession?.setApplicationState("error") }
-            Toast.makeText(this, "Unable to launch ${app.label}: ${it.message}", Toast.LENGTH_LONG).show()
         }
     }
 
