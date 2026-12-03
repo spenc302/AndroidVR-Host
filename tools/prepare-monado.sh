@@ -16,7 +16,8 @@ if [ ! -f "$MONADO/CMakeLists.txt" ]; then
 fi
 
 for PATCH in "$PATCH_DIR"/0001-androidvr-quest-head-pose.patch \
-             "$PATCH_DIR"/0002-androidvr-pose-history.patch; do
+             "$PATCH_DIR"/0002-androidvr-pose-history.patch \\
+             "$PATCH_DIR"/0003-androidvr-controller-state-bridge.patch; do
     if git -C "$MONADO" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
         echo "Already applied: $(basename "$PATCH")"
         continue
