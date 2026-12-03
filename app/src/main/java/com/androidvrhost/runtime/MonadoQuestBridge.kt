@@ -22,6 +22,7 @@ class MonadoQuestBridge(
     private val appContext = context.applicationContext
     @Volatile private var remote: IAndroidVRQuestBridge? = null
     @Volatile private var bound = false
+    @Volatile private var lastViewConfigSignature: String? = null
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -83,6 +84,47 @@ class MonadoQuestBridge(
                 monotonicNow + (elapsedSample - elapsedNow)
             } else {
                 monotonicNow
+            }
+
+            val viewConfiguration = sample.optJSONObject("view_configuration")
+            val views = viewConfiguration?.optJSONArray("views")
+            if (views != null && views.length() == 2) {
+                val fovAngles = FloatArray(8)
+                val widths = IntArray(2)
+                val heights = IntArray(2)
+                var validViews = true
+                for (index in 0 until 2) {
+                    val view = views.optJSONObject(index) ?: run {
+                        validViews = false
+                        break
+                    }
+                    val fov = view.optJSONObject("fov") ?: run {
+                        validViews = false
+                        break
+                    }
+                    fovAngles[index * 4] = fov.optDouble("left", Double.NaN).toFloat()
+                    fovAngles[index * 4 + 1] = fov.optDouble("right", Double.NaN).toFloat()
+                    fovAngles[index * 4 + 2] = fov.optDouble("up", Double.NaN).toFloat()
+                    fovAngles[index * 4 + 3] = fov.optDouble("down", Double.NaN).toFloat()
+                    val resolution = view.optJSONObject("resolution") ?: run {
+                        validViews = false
+                        break
+                    }
+                    widths[index] = resolution.optInt("width", -1)
+                    heights[index] = resolution.optInt("height", -1)
+                    if (widths[index] !in 64..8192 || heights[index] !in 64..8192 ||
+                        !fovAngles.slice(index * 4 until index * 4 + 4).all { it.isFinite() }) {
+                        validViews = false
+                    }
+                }
+                if (validViews) {
+                    val periodNs = sample.optLong("predicted_display_period_ns", 0L)
+                    val signature = views.toString() + ":" + periodNs
+                    if (signature != lastViewConfigSignature) {
+                        target.updateViewConfiguration(2, fovAngles, widths, heights, periodNs)
+                        lastViewConfigSignature = signature
+                    }
+                }
             }
 
             target.updateHeadPose(
