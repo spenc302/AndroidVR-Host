@@ -26,6 +26,7 @@ class MonadoQuestBridge(
     @Volatile private var lastViewConfigSignature: String? = null
     @Volatile private var recommendedOutputWidth = 2560
     @Volatile private var recommendedOutputHeight = 1440
+    @Volatile private var questViewConfigAvailable = false
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -131,6 +132,7 @@ class MonadoQuestBridge(
                     val periodNs = sample.optLong("predicted_display_period_ns", 0L)
                     recommendedOutputWidth = widths.sum()
                     recommendedOutputHeight = maxOf(heights[0], heights[1])
+                    questViewConfigAvailable = true
                     val signature = views.toString() + ":" + periodNs
                     if (signature != lastViewConfigSignature) {
                         target.updateViewConfiguration(2, fovAngles, widths, heights, periodNs)
@@ -155,6 +157,8 @@ class MonadoQuestBridge(
             // Tracking transport is best-effort; never block the media or Quest control path.
         }
     }
+
+    fun hasQuestViewConfiguration(): Boolean = questViewConfigAvailable
 
     fun recommendedPackedOutputSize(): Pair<Int, Int> =
         Pair(recommendedOutputWidth, recommendedOutputHeight)
