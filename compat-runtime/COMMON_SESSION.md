@@ -1,6 +1,6 @@
 # Common XR session contract
 
-OpenXR, OpenVR and Oculus PC API adapters are intended to share one phone-side XR session service. The Quest companion remains the physical headset client and provides tracking/input while presenting the phone's encoded stereo output.
+The native Android OpenXR runtime uses one phone-side XR session service. The Quest companion remains the physical headset client and provides tracking/input while presenting the phone's encoded stereo output.
 
 ## Android-native service boundary
 
@@ -19,7 +19,7 @@ The current interface supports:
 - `setApplicationState(state)` — set `idle`, `starting`, `running`, `stopping` or `error`.
 - `requestHaptic(hand, amplitude, durationNs, frequencyHz)` — validated haptic request dispatched through a registered Binder callback to the active USB or Wi-Fi Quest control route.
 
-The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have been removed. Binder is the Android-native control boundary; this first slice is app-private and is not yet a public cross-package API for a separately installed compatibility environment.
+The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have been removed. Binder is the Android-native control boundary; this service is app-private and is not a public cross-package API.
 
 ## Explicitly not implemented
 
@@ -33,7 +33,7 @@ The old loopback JSON-line server on 127.0.0.1:47780 and its pairing token have 
 
 ## Session lifecycle model
 
-The eventual API adapters map their API-specific calls onto shared service operations:
+The native OpenXR runtime maps its API calls onto shared service operations:
 - create/destroy session;
 - query system and view properties;
 - wait/begin/end frame with predicted display timing;
@@ -42,7 +42,7 @@ The eventual API adapters map their API-specific calls onto shared service opera
 - submit eye images with explicit ownership and synchronization;
 - apply haptics through the Quest OpenXR vibration-output action; recenter remains unimplemented.
 
-OpenXR is the first end-to-end vertical slice. OpenVR and Oculus PC API targets remain separate adapters over the same session semantics; the shared service does not imply that all three APIs are already supported.
+Native Android OpenXR is the only application-facing API target. This shared service does not itself constitute a complete OpenXR runtime.
 
 ## Tracking and input
 
