@@ -9,10 +9,10 @@ Run supported applications on the Android phone and use Quest 2 as the headset. 
 ### Android phone — application and XR host
 
 - Runs Android-native host services and launches installed Android applications through the built-in app library.
-- Native Android app launching does not require Winlator. A separate optional Wine/Winlator integration may be considered for selected Windows applications; it is not the default execution path.
+- Windows execution environments and PC-host compatibility layers are explicitly outside the project scope.
 - Hosts a started/bound connected-device foreground Binder/AIDL XR session coordinator. The current contract exposes lifecycle state, freshness-checked tracking, per-eye view metadata, normalized controller actions, yaw recenter/origin translation and haptic dispatch.
 - The coordinator is not a Khronos OpenXR runtime, loader target or compositor. Monado v25.1.0 is now pinned as the Android runtime base, with its upstream Android runtime APK and broker metadata; AndroidVR's Quest-fed driver and output bridge remain to be integrated.
-- OpenXR is the first runtime target. OpenVR and Oculus PC API compatibility are separate Windows-ABI targets, not native Android APIs.
+- Native Android OpenXR is the sole application-facing XR API target.
 
 ### Meta Quest — headset client
 
@@ -26,9 +26,7 @@ The Quest's native OpenXR runtime is responsible for the physical headset. It is
 
 ## Application compatibility on Android
 
-Native Android applications can be launched directly. Only applications designed for immersive rendering and supported by the eventual phone-side runtime can provide true VR scenes. The current mono MediaProjection path mirrors ordinary phone content to both eyes; it does not create stereoscopic output.
-
-Selected Windows applications may be considered through a separate phone-side Wine/Winlator environment, subject to CPU translation, Windows API coverage, graphics translation, GPU driver capability, memory and per-application requirements. This is not a guarantee of universal PCVR support.
+Native Android applications can be launched directly. Only applications designed for immersive rendering and supported by the phone-side OpenXR runtime can provide true VR scenes. The current mono MediaProjection path mirrors ordinary phone content to both eyes; it does not create stereoscopic output. Windows executables, Wine/Winlator and desktop PCVR compatibility are outside the scope of AndroidVR Host.
 
 ## Shared XR session design
 
