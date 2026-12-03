@@ -269,7 +269,7 @@ new file mode 100644
 diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openxr_android/build.gradle
 --- a/src/xrt/targets/openxr_android/build.gradle
 +++ b/src/xrt/targets/openxr_android/build.gradle
-@@ -240,3 +240,4 @@
+@@ -279,3 +279,4 @@
      buildFeatures {
          buildConfig true
 +        aidl true
