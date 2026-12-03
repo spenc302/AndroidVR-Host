@@ -94,8 +94,8 @@ class MonadoQuestBridge(
                 orientation.optDouble(1).toFloat(),
                 orientation.optDouble(2).toFloat(),
                 orientation.optDouble(3).toFloat(),
-                head.optBoolean("position_valid", false),
-                head.optBoolean("orientation_valid", head.optBoolean("valid", false))
+                head.optBoolean("valid", false),
+                head.optBoolean("valid", false)
             )
         } catch (_: Exception) {
             // Tracking transport is best-effort; never block the media or Quest control path.
