@@ -536,4 +536,9 @@ diff --git a/src/xrt/compositor/main/comp_window_android.c b/src/xrt/compositor/
 +			}
 +		}
 +	}
+@@ -173,1 +173,3 @@
+-	android_globals_store_window((struct _ANativeWindow *)window);
++	if (android_globals_get_androidvr_window() == NULL) {
++		android_globals_store_window((struct _ANativeWindow *)window);
++	}
 
