@@ -13,7 +13,7 @@ All three API families are in the architecture from the beginning, but they do n
 
 ## Host boundary
 
-The Android host has an app-private Binder/AIDL control service for app lifecycle state and latest Quest tracking samples. It remains private. Monado is now pinned under `third_party/monado`; its upstream Android target supplies the loader-visible runtime APK, native OpenXR library and Khronos runtime-service metadata. AndroidVR still needs a protected cross-package Quest-data bridge into Monado and a compositor output sink connected to MediaCodec.
+The Android host has an app-private Binder/AIDL control service for app lifecycle state and latest Quest tracking samples. It remains private. Monado is now pinned under `third_party/monado`; its upstream Android target supplies the loader-visible runtime APK, native OpenXR library and Khronos runtime-service metadata. AndroidVR now includes a signature-protected AIDL Quest head-pose bridge client and a patch that adds the matching runtime service and feeds Monado's Android HMD driver. Quest per-eye view configuration, controller/action data and a compositor output sink connected to MediaCodec remain to be implemented.
 
 The old loopback JSON socket and pairing token have been removed. Do not reintroduce an unauthenticated loopback bridge. GPU resource sharing and frame submission remain future work. See [the Monado integration notes](../docs/MONADO_INTEGRATION.md).
 
