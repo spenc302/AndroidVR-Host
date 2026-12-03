@@ -25,10 +25,6 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +
 +#include <pthread.h>
  // Workaround to avoid the inclusion of "android_native_app_glue.h.
-
-diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
---- a/src/xrt/drivers/android/android_sensors.c
-+++ b/src/xrt/drivers/android/android_sensors.c
 @@ -34,3 +34,59 @@
  #endif
  
@@ -89,10 +85,6 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +}
  // 60 events per second (in us).
-
-diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
---- a/src/xrt/drivers/android/android_sensors.c
-+++ b/src/xrt/drivers/android/android_sensors.c
 @@ -309,21 +309,45 @@
 -static xrt_result_t
 -android_device_get_tracked_pose(struct xrt_device *xdev,
@@ -160,37 +152,6 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	*out_relation = new_relation;
 +	return XRT_SUCCESS;
 +}
-
-diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
---- a/src/xrt/drivers/android/android_sensors.c
-+++ b/src/xrt/drivers/android/android_sensors.c
-@@ -443,2 +443,2 @@
- 	d->base.supported.orientation_tracking = true;
--	d->base.supported.position_tracking = false;
-+	d->base.supported.position_tracking = true;
-
-diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/service-lib/CMakeLists.txt
---- a/src/xrt/targets/service-lib/CMakeLists.txt
-+++ b/src/xrt/targets/service-lib/CMakeLists.txt
-@@ -16,2 +16,7 @@
- 		xrt-external-jni-wrap
- 	)
-+
-+if(TARGET drv_android)
-+	target_link_libraries(monado-service PRIVATE drv_android)
-+	target_include_directories(monado-service PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../drivers")
-+endif()
-
-diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
---- a/src/xrt/targets/service-lib/service_target.cpp
-+++ b/src/xrt/targets/service-lib/service_target.cpp
-@@ -24,1 +24,2 @@
- #include "android/android_globals.h"
-+#include "android/android_sensors.h"
-
-diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
---- a/src/xrt/drivers/android/android_sensors.c
-+++ b/src/xrt/drivers/android/android_sensors.c
 @@ -423,4 +423,47 @@
 -	u_distortion_cardboard_calculate(&args, d->base.hmd, &d->cardboard);
 -
@@ -243,10 +204,29 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +		// Distortion information for the phone/Cardboard fallback.
 +		u_distortion_mesh_fill_in_compute(&d->base);
 +	}
+@@ -443,2 +443,2 @@
+ 	d->base.supported.orientation_tracking = true;
+-	d->base.supported.position_tracking = false;
++	d->base.supported.position_tracking = true;
+
+diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/service-lib/CMakeLists.txt
+--- a/src/xrt/targets/service-lib/CMakeLists.txt
++++ b/src/xrt/targets/service-lib/CMakeLists.txt
+@@ -16,2 +16,7 @@
+ 		xrt-external-jni-wrap
+ 	)
++
++if(TARGET drv_android)
++	target_link_libraries(monado-service PRIVATE drv_android)
++	target_include_directories(monado-service PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../drivers")
++endif()
 
 diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
 --- a/src/xrt/targets/service-lib/service_target.cpp
 +++ b/src/xrt/targets/service-lib/service_target.cpp
+@@ -24,1 +24,2 @@
+ #include "android/android_globals.h"
++#include "android/android_sensors.h"
 @@ -228,2 +228,41 @@
 -	return IpcServerHelper::instance().shutdownServer();
 -}
@@ -291,6 +271,7 @@ diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/se
 +	env->ReleaseIntArrayElements(widths, w, JNI_ABORT);
 +	env->ReleaseIntArrayElements(heights, h, JNI_ABORT);
 +}
+
 diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openxr_android/build.gradle
 --- a/src/xrt/targets/openxr_android/build.gradle
 +++ b/src/xrt/targets/openxr_android/build.gradle
