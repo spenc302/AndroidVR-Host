@@ -50,7 +50,7 @@ The ADB private key is stored in the phone app's private files directory. Only a
 
 ## Important scope note
 
-These APKs currently prove only the phone-to-Quest transport and Quest display-client source paths. They do not yet launch Windows PCVR games on Android. The shared XR service currently provides only app lifecycle, validated tracking storage and haptic dispatch. The native Android OpenXR runtime, Khronos runtime-broker registration, real per-eye image submission and the optional Windows-ABI OpenVR/Oculus compatibility bridges are not implemented. See [ANDROID_HOST_RUNTIME.md](ANDROID_HOST_RUNTIME.md). A separate Windows PC is not part of the intended runtime architecture.
+These APKs currently prove only the phone-to-Quest transport and Quest display-client source paths. They do not yet launch Windows PCVR games on Android. The shared XR service currently provides only app lifecycle, validated tracking storage and haptic dispatch. The native Android Monado runtime integration is present as source patches but has not been applied/built/verified. Real Windows-game execution, Steam/other library integration, a Windows-ABI OpenXR bridge, OpenVR compatibility where required, and real per-eye game-image submission are not implemented. These Windows-facing components are required parts of the target product, not optional desktop-PC support. See [ANDROID_HOST_RUNTIME.md](ANDROID_HOST_RUNTIME.md) and [WINDOWS_GAMING_RUNTIME.md](WINDOWS_GAMING_RUNTIME.md). A separate Windows PC is not part of the intended runtime architecture.
 
 ## Source-only status
 
