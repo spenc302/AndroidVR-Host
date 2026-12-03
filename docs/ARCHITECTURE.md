@@ -2,74 +2,63 @@
 
 ## Product goal
 
-Run supported applications on the Android phone and use Quest 2 as the headset. The phone is the compute host; Quest is the stereo display, tracking and input endpoint. A desktop PC is not part of the product runtime.
+Run supported Windows games locally on an Android phone and use Quest 2 as the PCVR headset. The phone is the compute host; Quest is the stereo display, tracking and input endpoint. No separate desktop PC participates in the runtime.
+
+The user-facing experience is a purpose-built Android gaming dashboard. It is not a Windows desktop environment and does not attempt to reproduce a desktop shell.
 
 ## Device roles
 
-### Android phone — application and XR host
+### Android phone — game and XR host
 
-- Runs Android-native host services and launches installed Android applications through the built-in app library.
-- Windows execution environments and PC-host compatibility layers are explicitly outside the project scope.
-- Hosts a started/bound connected-device foreground Binder/AIDL XR session coordinator. The current contract exposes lifecycle state, freshness-checked tracking, per-eye view metadata, normalized controller actions, yaw recenter/origin translation and haptic dispatch.
-- The coordinator is not a Khronos OpenXR runtime, loader target or compositor. Monado v25.1.0 is now pinned as the Android runtime base, with its upstream Android runtime APK and broker metadata; AndroidVR's Quest-fed driver and output bridge remain to be integrated.
-- Native Android OpenXR is the sole application-facing XR API target.
+- Presents the native Android gaming dashboard for library management, launch and VR session control.
+- Runs Windows games inside a phone-side Wine/Winlator compatibility environment with suitable ARM64 translation.
+- Hosts library connectors for Steam and other supported storefronts. These provide access to games and launch metadata; they are not remote-PC streaming clients.
+- Hosts the Quest-connected XR session, compositor, video encoder and USB/Wi-Fi transports.
+- Hosts the Windows-facing OpenXR/OpenVR compatibility bridge needed by Windows game processes. This bridge must communicate with the native Android XR runtime; the Android runtime alone is not a Windows ABI runtime.
 
 ### Meta Quest — headset client
 
-- Runs the AndroidVR companion as a native Quest application.
-- Uses the Quest's own OpenXR runtime for local display/compositor presentation.
+- Runs AndroidVR as a native Quest companion application.
+- Uses Quest OpenXR for local display/compositor presentation.
 - Presents received left/right eye images.
 - Samples head pose, controllers and supported hand joints.
 - Sends tracking/input to the phone and receives haptic/session commands.
 
-The Quest's native OpenXR runtime is responsible for the physical headset. It is not the phone's application compatibility runtime.
+The Quest's native OpenXR runtime is responsible for the physical headset. It is not the phone's game execution environment.
 
-## Application compatibility on Android
+## Runtime layers
 
-Native Android applications can be launched directly. Only applications designed for immersive rendering and supported by the phone-side OpenXR runtime can provide true VR scenes. The current mono MediaProjection path mirrors ordinary phone content to both eyes; it does not create stereoscopic output. Windows executables, Wine/Winlator and desktop PCVR compatibility are outside the scope of AndroidVR Host.
+1. **Gaming shell (Android):** Native dashboard, game library, profiles, launch controls and session status. No desktop shell.
+2. **Library integration:** Steam and other supported account/library sources, with per-library authentication and launch adapters.
+3. **Windows execution:** Wine/Winlator plus ARM64 translation for Windows game binaries. Compatibility is per-game and cannot be assumed universally.
+4. **Windows VR ABI:** Windows OpenXR loader/runtime interface and OpenVR compatibility as required by target games. These components translate Windows game calls into the phone-side XR session; they are not desktop-PC host code.
+5. **Native XR runtime/compositor:** Monado Android runtime and AndroidVR driver/output integration.
+6. **Quest transport/client:** Encoded stereo video to Quest; tracking, actions and haptics back to phone over USB or Wi-Fi.
 
-## Shared XR session design
+## Critical process boundary
 
-The private Binder contract currently provides:
-1. Application lifecycle state.
-2. Validated Quest tracking samples with monotonic timestamps and explicit coordinate metadata.
-3. Freshness-checked tracking-frame reads.
-4. Per-eye FOV, recommended swapchain resolution and current per-eye pose reads.
-5. Quest predicted display timestamp and period metadata, preserved with tracking/action snapshots.
-6. Normalized left/right controller grip pose, trigger, squeeze, thumbstick and button states.
-7. Yaw-only recenter and translation of head, eye, controller and hand-joint poses.
-8. Haptic dispatch back to Quest.
-
-The first OpenXR integration slice now forwards validated, recentered Quest head poses and per-eye FOV/resolution/frame-period data through a signature-protected AIDL service into Monado's Android HMD driver. The next work must add controller/action devices, then verify the new Monado compositor-to-MediaCodec Surface path on the phone. The private Binder contract alone cannot be advertised to the Khronos loader as a runtime.
+A Windows game running under Wine expects Windows ABI libraries and a Windows-facing XR runtime. Monado's Android runtime is a native Android implementation and cannot simply be loaded into that Windows process. AndroidVR therefore needs a Windows-ABI-facing runtime/loader bridge inside the compatibility environment and a defined IPC boundary to the native Android runtime service. Keep this distinction explicit in code, packaging and documentation.
 
 ## Rendering and media
 
-Current sources: user-consented MediaProjection phone-screen mirror (mono 2D) and a synthetic packed-stereo diagnostic chart. True per-eye application rendering is not implemented.
+The intended path is Windows game -> Windows graphics/VR compatibility -> phone GPU/compositor -> Android MediaCodec -> USB/Wi-Fi -> Quest decoder/compositor. The exact graphics interop path (Vulkan/DXVK translation, OpenXR swapchain ownership and encoder surface sharing) must be selected and implemented without assuming every game submits the same image layout.
 
-1. The application renders or submits separate left/right eye images through a supported VR API.
-2. The runtime adapter transfers submitted images into the shared capture path, preferring GPU resource sharing and using a bounded synchronized copy fallback when needed.
-3. Android MediaCodec encodes stereo frames.
-4. Wi-Fi or USB transports frames to Quest.
-5. Quest decodes and presents the eyes through its native OpenXR compositor.
-
-The synthetic stereo chart remains a diagnostic source only. MediaProjection provides mono 2D phone-screen mirroring, not real application stereo capture.
+Current sources include a synthetic packed-stereo diagnostic stream and a user-consented mono MediaProjection screen mirror. Neither is a working Windows-game capture path.
 
 ## Tracking and input loop
 
-Quest -> phone at the OpenXR frame cadence: predicted display time/period, timestamped head pose, controller poses/buttons/triggers/sticks, hand joints, per-eye view poses/FOV/resolution and tracking validity.
+Quest -> phone: predicted display timing, timestamped head pose, controller poses/buttons/triggers/sticks, hand joints, per-eye view poses/FOV/resolution and validity.
 
-Phone-side adapter -> application: freshness-checked tracking, view configuration and normalized action-state data are available through the internal session contract. A real OpenXR runtime must still implement API-level pose/view/action queries, host-side frame prediction, reference spaces and swapchains.
+Phone -> Windows game: Windows-facing OpenXR/OpenVR actions, poses, spaces and timing through the compatibility bridge.
 
-Application -> Quest: haptic events are routed. Recenter is currently applied by the phone-side session service to subsequent tracking reads.
+Windows game -> Quest: rendered eye images and haptic events through the phone compositor and reverse control route.
 
 ## Transport
 
-Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths. USB is preferred for video, while the Quest keeps its Wi-Fi media receiver connected as a standby path and only decodes Wi-Fi frames when recent USB video is absent. Transport selection must not change device roles.
+Wi-Fi and USB share the same logical media/control/tracking contract. Both are first-class paths. USB is preferred for video, while Wi-Fi remains a live standby path and takes over when USB video becomes stale. Transport selection must not change device roles.
 
 The existing ADB USB tunnel is phone-hosted and full-duplex. Physical hub power and data behavior remain unverified.
 
 ## Performance and security
 
-Stable 72 Hz presentation is a target, not a capability claim. Frame pacing, latency instrumentation, adaptive bitrate and audio transport remain future work.
-
-The current development transport is not authenticated or encrypted. Keep it on a trusted private network until pairing and secure transport are implemented.
+Stable 72 Hz presentation is a target, not a capability claim. Frame pacing, latency instrumentation, adaptive bitrate, audio transport, authenticated library credentials and secure transport remain future work.
