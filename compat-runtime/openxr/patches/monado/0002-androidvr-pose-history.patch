@@ -1,7 +1,7 @@
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -39,6 +39,17 @@
+@@ -39,6 +39,16 @@
  static bool g_quest_position_valid = false;
  static bool g_quest_orientation_valid = false;
  static bool g_quest_view_config_valid = false;
@@ -18,7 +18,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
  static uint32_t g_quest_view_widths[2] = {0, 0};
  static uint32_t g_quest_view_heights[2] = {0, 0};
  static float g_quest_view_fov[2][4] = {{0}};
-@@ -51,6 +62,24 @@
+@@ -51,5 +61,29 @@
  	g_quest_pose_timestamp_ns = timestamp_ns;
  	g_quest_position_valid = position_valid;
  	g_quest_orientation_valid = orientation_valid;
@@ -48,7 +48,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	}
  	pthread_mutex_unlock(&g_quest_pose_mutex);
  }
-@@ -369,34 +398,91 @@
+@@ -369,28 +403,89 @@
  {
  	struct android_device *d = android_device(xdev);
  	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
@@ -154,7 +154,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
  	/* Use phone IMU orientation only as an explicit 3DoF fallback. */
  	if (!quest_orientation_valid) {
  		os_mutex_lock(&d->lock);
-@@ -407,8 +493,8 @@
+@@ -407,7 +502,6 @@
  	}
  
  	(void)name;
@@ -166,7 +166,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -31,6 +31,7 @@
+@@ -31,3 +31,4 @@
  #include "os/os_time.h"
  
 +#include <math.h>
