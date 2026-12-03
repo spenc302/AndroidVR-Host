@@ -32,24 +32,29 @@ class MonadoQuestBridge(
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             remote = IAndroidVRQuestBridge.Stub.asInterface(service)
             lastViewConfigSignature = null
+            questViewConfigAvailable = false
             onStatus("Monado runtime Quest tracking bridge connected.")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             remote = null
             lastViewConfigSignature = null
+            questViewConfigAvailable = false
             onStatus("Monado runtime Quest tracking bridge disconnected.")
         }
 
         override fun onBindingDied(name: ComponentName?) {
             remote = null
             lastViewConfigSignature = null
+            questViewConfigAvailable = false
             bound = false
             onStatus("Monado runtime bridge binding died; reconnect after restarting the runtime.")
         }
 
         override fun onNullBinding(name: ComponentName?) {
             remote = null
+            lastViewConfigSignature = null
+            questViewConfigAvailable = false
             onStatus("Monado runtime did not expose the AndroidVR Quest bridge.")
         }
     }
@@ -132,12 +137,16 @@ class MonadoQuestBridge(
                     val periodNs = sample.optLong("predicted_display_period_ns", 0L)
                     recommendedOutputWidth = widths.sum()
                     recommendedOutputHeight = maxOf(heights[0], heights[1])
-                    questViewConfigAvailable = true
                     val signature = views.toString() + ":" + periodNs
-                    if (signature != lastViewConfigSignature) {
-                        target.updateViewConfiguration(2, fovAngles, widths, heights, periodNs)
-                        lastViewConfigSignature = signature
+                    val delivered = if (signature == lastViewConfigSignature) {
+                        true
+                    } else {
+                        runCatching {
+                            target.updateViewConfiguration(2, fovAngles, widths, heights, periodNs)
+                            lastViewConfigSignature = signature
+                        }.isSuccess
                     }
+                    if (delivered) questViewConfigAvailable = true
                 }
             }
 
@@ -179,6 +188,8 @@ class MonadoQuestBridge(
 
     override fun close() {
         remote = null
+        questViewConfigAvailable = false
+        lastViewConfigSignature = null
         if (bound) {
             runCatching { appContext.unbindService(connection) }
             bound = false
