@@ -48,6 +48,7 @@ import com.androidvrhost.runtime.ScreenCaptureService
 import com.androidvrhost.runtime.IRuntimeSession
 import com.androidvrhost.runtime.RuntimeSessionService
 import com.androidvrhost.runtime.MonadoQuestBridge
+import com.androidvrhost.runtime.WindowsVrBridgeServer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
     private var runtimeSession: IRuntimeSession? = null
     private var monadoQuestBridge: MonadoQuestBridge? = null
     private var monadoOutputActive = false
+    private var windowsVrBridge: WindowsVrBridgeServer? = null
     @Volatile private var latestClockOffsetNs: Long? = null
     @Volatile private var latestClockRoundTripNs: Long? = null
     private var runtimeServiceBound = false
@@ -267,17 +269,45 @@ class MainActivity : Activity() {
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
 
-        page.addView(text("Phone game runtime", 20f, true).apply {
+        page.addView(text("Windows gaming runtime", 20f, true).apply {
             setPadding(0, 24, 0, 8)
         })
         page.addView(text(
-            "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
-                "OpenXR runtime: Monado Android runtime base with Quest head pose, eye FOV/resolution and compositor-to-H.264 output bridge; build verification pending\n" +
-                "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
-                "Media: stereo test chart, consent-based mono screen mirror and Monado compositor output over USB/Wi-Fi\n" +
-                "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
+            "The Android dashboard is the gaming interface. Windows games are intended to run locally through the Winlator/Wine runtime and ARM64 translation; no Windows desktop shell or separate PC host is used. The Wine/Winlator engine is not yet embedded in this APK. Steam and other library connectors are also pending.\n\n" +
+                "Quest remains the headset: its OpenXR client supplies tracking and controllers, while the phone hosts the native Monado runtime and video encoder. A Windows-ABI OpenXR/OpenVR guest runtime must bridge into this Android session.",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
+        page.addView(Button(this).apply {
+            text = if (windowsVrBridge?.isRunning == true) "Stop Windows VR bridge" else "Start Windows VR bridge"
+            setOnClickListener {
+                if (windowsVrBridge?.isRunning == true) {
+                    windowsVrBridge?.close()
+                    windowsVrBridge = null
+                    lastMessage = "Windows VR bridge stopped."
+                } else {
+                    val bridge = WindowsVrBridgeServer(
+                        trackingJson = { runtimeSession?.getLatestTrackingJson()?.takeIf { it.isNotBlank() } },
+                        actionStateJson = { runtimeSession?.getActionStateJson(250L)?.takeIf { it.isNotBlank() } },
+                        requestHaptic = { hand, amplitude, duration, frequency ->
+                            runtimeSession?.requestHaptic(hand, amplitude, duration, frequency)
+                        },
+                        onStatus = { message ->
+                            runOnUiThread { lastMessage = message; refresh() }
+                        }
+                    )
+                    runCatching { bridge.start() }
+                        .onSuccess {
+                            windowsVrBridge = bridge
+                            lastMessage = "Authenticated Windows VR IPC endpoint listening on 127.0.0.1:47900. Guest-side OpenXR/OpenVR loader integration is still required."
+                        }
+                        .onFailure {
+                            bridge.close()
+                            lastMessage = "Unable to start Windows VR bridge: ${it.message}"
+                        }
+                }
+                render()
+            }
+        })
         page.addView(Button(this).apply {
             text = "Recenter Quest tracking"
             setOnClickListener {
@@ -981,6 +1011,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopStereoTestStream()
+        windowsVrBridge?.close()
+        windowsVrBridge = null
         monadoQuestBridge?.close()
         monadoQuestBridge = null
         stopUsbTunnel()
