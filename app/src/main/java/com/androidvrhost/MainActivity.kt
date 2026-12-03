@@ -621,6 +621,11 @@ class MainActivity : Activity() {
             refresh()
             return
         }
+        if (!bridge.hasQuestViewConfiguration()) {
+            lastMessage = "Quest eye configuration has not arrived yet. Connect AndroidVR Client over USB or Wi-Fi and wait for tracking before starting Monado output."
+            refresh()
+            return
+        }
         if (mediaServer == null) {
             mediaServer = MediaTcpServer { message ->
                 runOnUiThread {
