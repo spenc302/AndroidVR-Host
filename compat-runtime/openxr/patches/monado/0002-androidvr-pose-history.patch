@@ -162,3 +162,12 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
  	*out_relation = new_relation;
  	return XRT_SUCCESS;
  }
+
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -31,6 +31,7 @@
+ #include "os/os_time.h"
+ 
++#include <math.h>
+ #include <pthread.h>
