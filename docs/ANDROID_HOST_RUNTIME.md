@@ -20,7 +20,7 @@ Wi-Fi or phone-host USB transport
 Quest companion -> Quest OpenXR compositor -> displays
 ```
 
-The Windows compatibility environment is optional and only applies to selected Windows applications. It is not a remote PC and does not imply universal PCVR compatibility.
+This architecture runs native Android applications on the phone. It does not include a Windows execution environment, Wine/Winlator integration or desktop PCVR compatibility.
 
 ## Implemented source foundations
 
@@ -48,11 +48,6 @@ These are source-level foundations only. No builds, tests or hardware verificati
 - Capture actual left/right eye swapchain images from an application.
 - Prefer GPU resource sharing with explicit synchronization; retain a bounded copy/readback fallback.
 - Feed MediaCodec and existing USB/Wi-Fi transport with per-eye layout and frame timing.
-
-### Other compatibility APIs
-- OpenVR device/pose/input/compositor/haptic support is a later adapter.
-- Oculus PC API support is a later compatibility adapter for supported Windows apps running in a suitable phone-side compatibility environment.
-- Windows PCVR executables are not native Android applications; no blanket compatibility claim is made.
 
 ### Session hardening
 - Extend recenter to explicit app reference-space offsets and persist/reconcile them across reconnects.
