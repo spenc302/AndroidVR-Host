@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.SystemClock
+import android.view.Surface
 import org.freedesktop.monado.androidvr.IAndroidVRQuestBridge
 import org.json.JSONObject
 
@@ -23,6 +24,8 @@ class MonadoQuestBridge(
     @Volatile private var remote: IAndroidVRQuestBridge? = null
     @Volatile private var bound = false
     @Volatile private var lastViewConfigSignature: String? = null
+    @Volatile private var recommendedOutputWidth = 2560
+    @Volatile private var recommendedOutputHeight = 1440
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -126,6 +129,8 @@ class MonadoQuestBridge(
                 }
                 if (validViews) {
                     val periodNs = sample.optLong("predicted_display_period_ns", 0L)
+                    recommendedOutputWidth = widths.sum()
+                    recommendedOutputHeight = maxOf(heights[0], heights[1])
                     val signature = views.toString() + ":" + periodNs
                     if (signature != lastViewConfigSignature) {
                         target.updateViewConfiguration(2, fovAngles, widths, heights, periodNs)
@@ -149,6 +154,21 @@ class MonadoQuestBridge(
         } catch (_: Exception) {
             // Tracking transport is best-effort; never block the media or Quest control path.
         }
+    }
+
+    fun recommendedPackedOutputSize(): Pair<Int, Int> =
+        Pair(recommendedOutputWidth, recommendedOutputHeight)
+
+    fun setOutputSurface(surface: Surface): Boolean {
+        val target = remote ?: return false
+        return runCatching {
+            target.setOutputSurface(surface)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun clearOutputSurface() {
+        runCatching { remote?.clearOutputSurface() }
     }
 
     override fun close() {
