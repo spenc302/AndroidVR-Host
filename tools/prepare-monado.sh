@@ -3,7 +3,7 @@ set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 MONADO="$ROOT/third_party/monado"
-PATCH="$ROOT/compat-runtime/openxr/patches/monado/0001-androidvr-quest-head-pose.patch"
+PATCH_DIR="$ROOT/compat-runtime/openxr/patches/monado"
 
 if ! git -C "$ROOT" submodule status third_party/monado >/dev/null 2>&1; then
     echo "Unable to inspect the Monado submodule. Run this script from a complete AndroidVR Host Git checkout."
@@ -15,12 +15,16 @@ if [ ! -f "$MONADO/CMakeLists.txt" ]; then
     git -C "$ROOT" submodule update --init third_party/monado
 fi
 
-if git -C "$MONADO" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
-    echo "AndroidVR Monado patch is already applied."
-    exit 0
-fi
+for PATCH in "$PATCH_DIR"/0001-androidvr-quest-head-pose.patch \
+             "$PATCH_DIR"/0002-androidvr-pose-history.patch; do
+    if git -C "$MONADO" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+        echo "Already applied: $(basename "$PATCH")"
+        continue
+    fi
+    git -C "$MONADO" apply --check "$PATCH"
+    git -C "$MONADO" apply "$PATCH"
+    echo "Applied: $(basename "$PATCH")"
+done
 
-git -C "$MONADO" apply --check "$PATCH"
-git -C "$MONADO" apply "$PATCH"
-echo "Applied AndroidVR Quest tracking, view-configuration and compositor-output integration patch to Monado."
+echo "Monado source preparation complete. No build or test was run."
 echo "The submodule working tree is intentionally modified; rerun this script after a clean checkout."
