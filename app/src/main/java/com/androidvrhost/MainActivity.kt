@@ -692,6 +692,7 @@ class MainActivity : Activity() {
             return
         }
         if (!bridge.setOutputSurface(surface)) {
+            runCatching { bridge.clearOutputSurface() }
             pipeline.stop()
             lastMessage = "Could not pass the encoder surface to Monado. Check that the runtime bridge is connected and both APKs use the same signing key."
             refresh()
