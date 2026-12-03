@@ -17,15 +17,16 @@ diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -28,3 +28,6 @@
+@@ -28,3 +28,7 @@
  #include <xrt/xrt_config_android.h>
  
 +#include "os/os_time.h"
 +
 +#include <pthread.h>
++
  // Workaround to avoid the inclusion of "android_native_app_glue.h.
 
-@@ -34,4 +34,59 @@
+@@ -34,3 +34,60 @@
  #endif
  
 +static pthread_mutex_t g_quest_pose_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -83,7 +84,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	g_quest_view_config_valid = true;
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +}
- 
++
  // 60 events per second (in us).
 
 @@ -309,21 +309,45 @@
