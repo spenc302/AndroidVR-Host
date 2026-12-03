@@ -1,19 +1,18 @@
 diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
 --- a/src/xrt/drivers/android/android_sensors.h
 +++ b/src/xrt/drivers/android/android_sensors.h
-@@ -49,3 +49,12 @@
+@@ -49,3 +49,10 @@
  struct android_device *
  android_device_create(void);
  
-+/* Quest pose is expressed in the phone CLOCK_MONOTONIC time domain. */
++/* Quest pose and view data use the phone CLOCK_MONOTONIC time domain. */
 +void android_sensors_update_quest_pose(int64_t timestamp_ns, float px, float py, float pz,
 +                                       float qx, float qy, float qz, float qw,
 +                                       bool position_valid, bool orientation_valid);
-+void android_sensors_update_quest_view_config(uint32_t view_count,
-+                                              const float *fov_angles,
-+                                              const int32_t *widths,
-+                                              const int32_t *heights,
++void android_sensors_update_quest_view_config(uint32_t view_count, const float *fov_angles,
++                                              const int32_t *widths, const int32_t *heights,
 +                                              int64_t display_period_ns);
+
 
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
@@ -25,7 +24,8 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +
 +#include <pthread.h>
  // Workaround to avoid the inclusion of "android_native_app_glue.h.
-@@ -34,3 +34,59 @@
+
+@@ -34,4 +34,59 @@
  #endif
  
 +static pthread_mutex_t g_quest_pose_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -33,6 +33,11 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +static int64_t g_quest_pose_timestamp_ns = 0;
 +static bool g_quest_position_valid = false;
 +static bool g_quest_orientation_valid = false;
++static bool g_quest_view_config_valid = false;
++static uint32_t g_quest_view_widths[2] = {0, 0};
++static uint32_t g_quest_view_heights[2] = {0, 0};
++static float g_quest_view_fov[2][4] = {{0}};
++static int64_t g_quest_display_period_ns = 0;
 +
 +void
 +android_sensors_update_quest_pose(int64_t timestamp_ns,
@@ -48,12 +53,6 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	g_quest_orientation_valid = orientation_valid;
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +}
-+
-+static bool g_quest_view_config_valid = false;
-+static uint32_t g_quest_view_widths[2] = {0, 0};
-+static uint32_t g_quest_view_heights[2] = {0, 0};
-+static float g_quest_view_fov[2][4] = {{0}};
-+static int64_t g_quest_display_period_ns = 0;
 +
 +void
 +android_sensors_update_quest_view_config(uint32_t view_count,
@@ -84,7 +83,9 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	g_quest_view_config_valid = true;
 +	pthread_mutex_unlock(&g_quest_pose_mutex);
 +}
+ 
  // 60 events per second (in us).
+
 @@ -309,21 +309,45 @@
 -static xrt_result_t
 -android_device_get_tracked_pose(struct xrt_device *xdev,
@@ -152,6 +153,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +	*out_relation = new_relation;
 +	return XRT_SUCCESS;
 +}
+
 @@ -423,4 +423,47 @@
 -	u_distortion_cardboard_calculate(&args, d->base.hmd, &d->cardboard);
 -
@@ -204,10 +206,12 @@ diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android
 +		// Distortion information for the phone/Cardboard fallback.
 +		u_distortion_mesh_fill_in_compute(&d->base);
 +	}
+
 @@ -443,2 +443,2 @@
  	d->base.supported.orientation_tracking = true;
 -	d->base.supported.position_tracking = false;
 +	d->base.supported.position_tracking = true;
+
 
 diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/service-lib/CMakeLists.txt
 --- a/src/xrt/targets/service-lib/CMakeLists.txt
@@ -221,37 +225,37 @@ diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/servic
 +	target_include_directories(monado-service PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../drivers")
 +endif()
 
+
 diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
 --- a/src/xrt/targets/service-lib/service_target.cpp
 +++ b/src/xrt/targets/service-lib/service_target.cpp
 @@ -24,1 +24,2 @@
  #include "android/android_globals.h"
 +#include "android/android_sensors.h"
-@@ -228,2 +228,49 @@
--	return IpcServerHelper::instance().shutdownServer();
--}
-+	return IpcServerHelper::instance().shutdownServer();
-+}
+
+@@ -228,2 +228,50 @@
+ 	return IpcServerHelper::instance().shutdownServer();
+ }
 +
 +extern "C" JNIEXPORT void JNICALL
 +Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeUpdateHeadPose(
-+	JNIEnv *env, jobject thiz, jlong timestamp_ns,
++	JNIEnv *env, jclass clazz, jlong timestamp_ns,
 +	jfloat px, jfloat py, jfloat pz,
 +	jfloat qx, jfloat qy, jfloat qz, jfloat qw,
 +	jboolean position_valid, jboolean orientation_valid)
 +{
 +	(void)env;
-+	(void)thiz;
++	(void)clazz;
 +	android_sensors_update_quest_pose(timestamp_ns, px, py, pz, qx, qy, qz, qw,
 +	                                  position_valid == JNI_TRUE, orientation_valid == JNI_TRUE);
 +}
 +
 +extern "C" JNIEXPORT void JNICALL
 +Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeUpdateViewConfiguration(
-+	JNIEnv *env, jobject thiz, jint view_count, jfloatArray fov_angles,
++	JNIEnv *env, jclass clazz, jint view_count, jfloatArray fov_angles,
 +	jintArray widths, jintArray heights, jlong display_period_ns)
 +{
-+	(void)thiz;
++	(void)clazz;
 +	if (view_count != 2 || fov_angles == nullptr || widths == nullptr || heights == nullptr ||
 +	    env->GetArrayLength(fov_angles) != view_count * 4 || env->GetArrayLength(widths) != view_count ||
 +	    env->GetArrayLength(heights) != view_count) {
@@ -274,12 +278,13 @@ diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/se
 +
 +extern "C" JNIEXPORT void JNICALL
 +Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeSetOutputSurface(
-+	JNIEnv *env, jobject thiz, jobject surface)
++	JNIEnv *env, jclass clazz, jobject surface)
 +{
-+	(void)thiz;
++	(void)clazz;
 +	ANativeWindow *window = surface == nullptr ? nullptr : ANativeWindow_fromSurface(env, surface);
 +	android_globals_store_androidvr_window((struct _ANativeWindow *)window);
 +}
+
 
 diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openxr_android/build.gradle
 --- a/src/xrt/targets/openxr_android/build.gradle
@@ -289,6 +294,7 @@ diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openx
          buildConfig true
 +        aidl true
      }
+
 
 diff --git a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml b/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
 --- a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
@@ -302,6 +308,7 @@ diff --git a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml b/src/x
 +        android:protectionLevel="signature" />
 +
      <!-- We may try to use OpenGL|ES 3.0 -->
+
 @@ -78,8 +82,17 @@
                  android:name="org.khronos.openxr.OpenXRRuntime.MajorVersion"
                  android:value="1" />
@@ -320,6 +327,7 @@ diff --git a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml b/src/x
 +            </intent-filter>
 +        </service>
      </application>
+
 
 diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
 new file mode 100644
@@ -420,403 +428,6 @@ new file mode 100644
 +
 +    private static native void nativeSetOutputSurface(Surface surface);
 +}
-diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
---- a/src/xrt/drivers/android/android_sensors.h
-+++ b/src/xrt/drivers/android/android_sensors.h
-@@ -49,3 +49,12 @@
- struct android_device *
- android_device_create(void);
- 
-+/* Quest pose is expressed in the phone CLOCK_MONOTONIC time domain. */
-+void android_sensors_update_quest_pose(int64_t timestamp_ns, float px, float py, float pz,
-+                                       float qx, float qy, float qz, float qw,
-+                                       bool position_valid, bool orientation_valid);
-+void android_sensors_update_quest_view_config(uint32_t view_count,
-+                                              const float *fov_angles,
-+                                              const int32_t *widths,
-+                                              const int32_t *heights,
-+                                              int64_t display_period_ns);
-
-diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
---- a/src/xrt/drivers/android/android_sensors.c
-+++ b/src/xrt/drivers/android/android_sensors.c
-@@ -28,3 +28,6 @@
- #include <xrt/xrt_config_android.h>
- 
-+#include "os/os_time.h"
-+
-+#include <pthread.h>
- // Workaround to avoid the inclusion of "android_native_app_glue.h.
-@@ -34,3 +34,59 @@
- #endif
- 
-+static pthread_mutex_t g_quest_pose_mutex = PTHREAD_MUTEX_INITIALIZER;
-+static struct xrt_pose g_quest_pose;
-+static int64_t g_quest_pose_timestamp_ns = 0;
-+static bool g_quest_position_valid = false;
-+static bool g_quest_orientation_valid = false;
-+
-+void
-+android_sensors_update_quest_pose(int64_t timestamp_ns,
-+                                  float px, float py, float pz,
-+                                  float qx, float qy, float qz, float qw,
-+                                  bool position_valid, bool orientation_valid)
-+{
-+	pthread_mutex_lock(&g_quest_pose_mutex);
-+	g_quest_pose.position = (struct xrt_vec3){px, py, pz};
-+	g_quest_pose.orientation = (struct xrt_quat){qx, qy, qz, qw};
-+	g_quest_pose_timestamp_ns = timestamp_ns;
-+	g_quest_position_valid = position_valid;
-+	g_quest_orientation_valid = orientation_valid;
-+	pthread_mutex_unlock(&g_quest_pose_mutex);
-+}
-+
-+static bool g_quest_view_config_valid = false;
-+static uint32_t g_quest_view_widths[2] = {0, 0};
-+static uint32_t g_quest_view_heights[2] = {0, 0};
-+static float g_quest_view_fov[2][4] = {{0}};
-+static int64_t g_quest_display_period_ns = 0;
-+
-+void
-+android_sensors_update_quest_view_config(uint32_t view_count,
-+                                         const float *fov_angles,
-+                                         const int32_t *widths,
-+                                         const int32_t *heights,
-+                                         int64_t display_period_ns)
-+{
-+	if (view_count != 2 || fov_angles == NULL || widths == NULL || heights == NULL ||
-+	    display_period_ns < 1000000LL || display_period_ns > 100000000LL) {
-+		return;
-+	}
-+	for (uint32_t i = 0; i < 2; ++i) {
-+		const float *fov = &fov_angles[i * 4];
-+		if (widths[i] < 64 || widths[i] > 8192 || (widths[i] & 1) != 0 ||
-+		    heights[i] < 64 || heights[i] > 8192 || (heights[i] & 1) != 0 ||
-+		    !(fov[0] < 0.0f && fov[1] > 0.0f && fov[2] > 0.0f && fov[3] < 0.0f)) {
-+			return;
-+		}
-+	}
-+	pthread_mutex_lock(&g_quest_pose_mutex);
-+	for (uint32_t i = 0; i < 2; ++i) {
-+		g_quest_view_widths[i] = (uint32_t)widths[i];
-+		g_quest_view_heights[i] = (uint32_t)heights[i];
-+		for (uint32_t j = 0; j < 4; ++j) g_quest_view_fov[i][j] = fov_angles[i * 4 + j];
-+	}
-+	g_quest_display_period_ns = display_period_ns;
-+	g_quest_view_config_valid = true;
-+	pthread_mutex_unlock(&g_quest_pose_mutex);
-+}
- // 60 events per second (in us).
-@@ -309,21 +309,45 @@
--static xrt_result_t
--android_device_get_tracked_pose(struct xrt_device *xdev,
--                                enum xrt_input_name name,
--                                int64_t at_timestamp_ns,
--                                struct xrt_space_relation *out_relation)
--{
--	(void)at_timestamp_ns;
--
--	struct android_device *d = android_device(xdev);
--
--	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
--	new_relation.pose.orientation = d->fusion.rot;
--
--	//! @todo assuming that orientation is actually currently tracked.
--	new_relation.relation_flags = (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
--	                                                              XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
--	                                                              XRT_SPACE_RELATION_POSITION_VALID_BIT);
--
--	*out_relation = new_relation;
--	return XRT_SUCCESS;
--}
-+static xrt_result_t
-+android_device_get_tracked_pose(struct xrt_device *xdev,
-+                                enum xrt_input_name name,
-+                                int64_t at_timestamp_ns,
-+                                struct xrt_space_relation *out_relation)
-+{
-+	struct android_device *d = android_device(xdev);
-+	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
-+	const int64_t now_ns = os_monotonic_get_ns();
-+	bool quest_pose_fresh = false;
-+	bool quest_orientation_valid = false;
-+
-+	pthread_mutex_lock(&g_quest_pose_mutex);
-+	const int64_t age_ns = now_ns - g_quest_pose_timestamp_ns;
-+	quest_pose_fresh = g_quest_pose_timestamp_ns > 0 && age_ns >= 0 && age_ns <= 100000000LL;
-+	quest_orientation_valid = quest_pose_fresh && g_quest_orientation_valid;
-+	if (quest_orientation_valid) {
-+		new_relation.pose = g_quest_pose;
-+		new_relation.relation_flags =
-+		    (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
-+		                                   XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT);
-+		if (g_quest_position_valid) {
-+			new_relation.relation_flags =
-+			    (enum xrt_space_relation_flags)(new_relation.relation_flags |
-+			                                   XRT_SPACE_RELATION_POSITION_VALID_BIT |
-+			                                   XRT_SPACE_RELATION_POSITION_TRACKED_BIT);
-+		}
-+	}
-+	pthread_mutex_unlock(&g_quest_pose_mutex);
-+
-+	/* Use phone IMU orientation only as an explicit 3DoF fallback. */
-+	if (!quest_orientation_valid) {
-+		os_mutex_lock(&d->lock);
-+		new_relation.pose.orientation = d->fusion.rot;
-+		os_mutex_unlock(&d->lock);
-+		new_relation.relation_flags =
-+		    (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
-+		                                   XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT);
-+	}
-+
-+	(void)name;
-+	(void)at_timestamp_ns;
-+	*out_relation = new_relation;
-+	return XRT_SUCCESS;
-+}
-@@ -423,4 +423,47 @@
--	u_distortion_cardboard_calculate(&args, d->base.hmd, &d->cardboard);
--
--	// Distortion information.
--	u_distortion_mesh_fill_in_compute(&d->base);
-+	u_distortion_cardboard_calculate(&args, d->base.hmd, &d->cardboard);
-+
-+	/* Apply Quest stereo view data received before the OpenXR app starts. */
-+	uint32_t quest_widths[2] = {0, 0};
-+	uint32_t quest_heights[2] = {0, 0};
-+	float quest_fov[2][4] = {{0}};
-+	int64_t quest_period_ns = 0;
-+	bool have_quest_views = false;
-+	pthread_mutex_lock(&g_quest_pose_mutex);
-+	have_quest_views = g_quest_view_config_valid;
-+	if (have_quest_views) {
-+		for (uint32_t i = 0; i < 2; ++i) {
-+			quest_widths[i] = g_quest_view_widths[i];
-+			quest_heights[i] = g_quest_view_heights[i];
-+			for (uint32_t j = 0; j < 4; ++j) quest_fov[i][j] = g_quest_view_fov[i][j];
-+		}
-+		quest_period_ns = g_quest_display_period_ns;
-+	}
-+	pthread_mutex_unlock(&g_quest_pose_mutex);
-+
-+	if (have_quest_views) {
-+		d->base.hmd->view_count = 2;
-+		d->base.hmd->screens[0].w_pixels = (int)(quest_widths[0] + quest_widths[1]);
-+		d->base.hmd->screens[0].h_pixels = (int)MAX(quest_heights[0], quest_heights[1]);
-+		d->base.hmd->screens[0].nominal_frame_interval_ns = (uint64_t)quest_period_ns;
-+		uint32_t x_offset = 0;
-+		for (uint32_t i = 0; i < 2; ++i) {
-+			d->base.hmd->views[i].display.w_pixels = quest_widths[i];
-+			d->base.hmd->views[i].display.h_pixels = quest_heights[i];
-+			d->base.hmd->views[i].viewport.x_pixels = x_offset;
-+			d->base.hmd->views[i].viewport.y_pixels = 0;
-+			d->base.hmd->views[i].viewport.w_pixels = quest_widths[i];
-+			d->base.hmd->views[i].viewport.h_pixels = quest_heights[i];
-+			d->base.hmd->views[i].rot = u_device_rotation_ident;
-+			d->base.hmd->distortion.fov[i] = (struct xrt_fov){
-+			    .angle_left = quest_fov[i][0],
-+			    .angle_right = quest_fov[i][1],
-+			    .angle_up = quest_fov[i][2],
-+			    .angle_down = quest_fov[i][3],
-+			};
-+			x_offset += quest_widths[i];
-+		}
-+		u_distortion_mesh_set_none(&d->base);
-+	} else {
-+		// Distortion information for the phone/Cardboard fallback.
-+		u_distortion_mesh_fill_in_compute(&d->base);
-+	}
-@@ -443,2 +443,2 @@
- 	d->base.supported.orientation_tracking = true;
--	d->base.supported.position_tracking = false;
-+	d->base.supported.position_tracking = true;
-
-diff --git a/src/xrt/targets/service-lib/CMakeLists.txt b/src/xrt/targets/service-lib/CMakeLists.txt
---- a/src/xrt/targets/service-lib/CMakeLists.txt
-+++ b/src/xrt/targets/service-lib/CMakeLists.txt
-@@ -16,2 +16,7 @@
- 		xrt-external-jni-wrap
- 	)
-+
-+if(TARGET drv_android)
-+	target_link_libraries(monado-service PRIVATE drv_android)
-+	target_include_directories(monado-service PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../drivers")
-+endif()
-
-diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
---- a/src/xrt/targets/service-lib/service_target.cpp
-+++ b/src/xrt/targets/service-lib/service_target.cpp
-@@ -24,1 +24,2 @@
- #include "android/android_globals.h"
-+#include "android/android_sensors.h"
-@@ -228,2 +228,41 @@
--	return IpcServerHelper::instance().shutdownServer();
--}
-+	return IpcServerHelper::instance().shutdownServer();
-+}
-+
-+extern "C" JNIEXPORT void JNICALL
-+Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeUpdateHeadPose(
-+	JNIEnv *env, jobject thiz, jlong timestamp_ns,
-+	jfloat px, jfloat py, jfloat pz,
-+	jfloat qx, jfloat qy, jfloat qz, jfloat qw,
-+	jboolean position_valid, jboolean orientation_valid)
-+{
-+	(void)env;
-+	(void)thiz;
-+	android_sensors_update_quest_pose(timestamp_ns, px, py, pz, qx, qy, qz, qw,
-+	                                  position_valid == JNI_TRUE, orientation_valid == JNI_TRUE);
-+}
-+
-+extern "C" JNIEXPORT void JNICALL
-+Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeUpdateViewConfiguration(
-+	JNIEnv *env, jobject thiz, jint view_count, jfloatArray fov_angles,
-+	jintArray widths, jintArray heights, jlong display_period_ns)
-+{
-+	(void)thiz;
-+	if (view_count != 2 || fov_angles == nullptr || widths == nullptr || heights == nullptr ||
-+	    env->GetArrayLength(fov_angles) != view_count * 4 || env->GetArrayLength(widths) != view_count ||
-+	    env->GetArrayLength(heights) != view_count) {
-+		return;
-+	}
-+	jfloat *fov = env->GetFloatArrayElements(fov_angles, nullptr);
-+	jint *w = env->GetIntArrayElements(widths, nullptr);
-+	jint *h = env->GetIntArrayElements(heights, nullptr);
-+	if (fov == nullptr || w == nullptr || h == nullptr) {
-+		if (fov != nullptr) env->ReleaseFloatArrayElements(fov_angles, fov, JNI_ABORT);
-+		if (w != nullptr) env->ReleaseIntArrayElements(widths, w, JNI_ABORT);
-+		if (h != nullptr) env->ReleaseIntArrayElements(heights, h, JNI_ABORT);
-+		return;
-+	}
-+	android_sensors_update_quest_view_config((uint32_t)view_count, fov, w, h, display_period_ns);
-+	env->ReleaseFloatArrayElements(fov_angles, fov, JNI_ABORT);
-+	env->ReleaseIntArrayElements(widths, w, JNI_ABORT);
-+	env->ReleaseIntArrayElements(heights, h, JNI_ABORT);
-+}
-
-diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openxr_android/build.gradle
---- a/src/xrt/targets/openxr_android/build.gradle
-+++ b/src/xrt/targets/openxr_android/build.gradle
-@@ -279,3 +279,4 @@
-     buildFeatures {
-         buildConfig true
-+        aidl true
-     }
-
-diff --git a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml b/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
---- a/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
-+++ b/src/xrt/targets/openxr_android/src/main/AndroidManifest.xml
-@@ -7,4 +7,8 @@
-         SPDX-License-Identifier: BSL-1.0
-     -->
- 
-+    <permission
-+        android:name="org.freedesktop.monado.permission.ACCESS_ANDROIDVR_QUEST_BRIDGE"
-+        android:protectionLevel="signature" />
-+
-     <!-- We may try to use OpenGL|ES 3.0 -->
-@@ -78,8 +82,17 @@
-                 android:name="org.khronos.openxr.OpenXRRuntime.MajorVersion"
-                 android:value="1" />
- 
-             <intent-filter>
-                 <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
-             </intent-filter>
-         </service>
-+
-+        <service
-+            android:name="org.freedesktop.monado.androidvr.AndroidVRQuestBridgeService"
-+            android:exported="true"
-+            android:permission="org.freedesktop.monado.permission.ACCESS_ANDROIDVR_QUEST_BRIDGE">
-+            <intent-filter>
-+                <action android:name="org.freedesktop.monado.androidvr.QUEST_BRIDGE" />
-+            </intent-filter>
-+        </service>
-     </application>
-
-diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
-new file mode 100644
---- /dev/null
-+++ b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
-@@ -0,0 +1,25 @@
-+// SPDX-License-Identifier: BSL-1.0
-+package org.freedesktop.monado.androidvr;
-+
-+interface IAndroidVRQuestBridge {
-+    oneway void updateHeadPose(
-+        long hostMonotonicTimeNs,
-+        float positionX,
-+        float positionY,
-+        float positionZ,
-+        float orientationX,
-+        float orientationY,
-+        float orientationZ,
-+        float orientationW,
-+        boolean positionValid,
-+        boolean orientationValid
-+    );
-+
-+    oneway void updateViewConfiguration(
-+        int viewCount,
-+        in float[] fovAngles,
-+        in int[] widths,
-+        in int[] heights,
-+        long displayPeriodNs
-+    );
-+}
-diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
-new file mode 100644
---- /dev/null
-+++ b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
-new file mode 100644
---- /dev/null
-+++ b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
-@@ -0,0 +1,45 @@
-+// SPDX-License-Identifier: BSL-1.0
-+package org.freedesktop.monado.androidvr;
-+
-+import android.app.Service;
-+import android.content.Intent;
-+import android.os.IBinder;
-+
-+/** Signature-protected bridge for Quest tracking supplied by AndroidVR Host. */
-+public final class AndroidVRQuestBridgeService extends Service {
-+    static {
-+        System.loadLibrary("monado-service");
-+    }
-+
-+    private final IAndroidVRQuestBridge.Stub binder = new IAndroidVRQuestBridge.Stub() {
-+        @Override
-+        public void updateHeadPose(long hostMonotonicTimeNs,
-+                float positionX, float positionY, float positionZ,
-+                float orientationX, float orientationY, float orientationZ, float orientationW,
-+                boolean positionValid, boolean orientationValid) {
-+            nativeUpdateHeadPose(hostMonotonicTimeNs,
-+                    positionX, positionY, positionZ,
-+                    orientationX, orientationY, orientationZ, orientationW,
-+                    positionValid, orientationValid);
-+        }
-+
-+        @Override
-+        public void updateViewConfiguration(int viewCount, float[] fovAngles,
-+                int[] widths, int[] heights, long displayPeriodNs) {
-+            nativeUpdateViewConfiguration(viewCount, fovAngles, widths, heights, displayPeriodNs);
-+        }
-+    };
-+
-+    @Override
-+    public IBinder onBind(Intent intent) {
-+        return binder;
-+    }
-+
-+    private static native void nativeUpdateHeadPose(long hostMonotonicTimeNs,
-+            float positionX, float positionY, float positionZ,
-+            float orientationX, float orientationY, float orientationZ, float orientationW,
-+            boolean positionValid, boolean orientationValid);
-+
-+    private static native void nativeUpdateViewConfiguration(int viewCount, float[] fovAngles,
-+            int[] widths, int[] heights, long displayPeriodNs);
-+}
 
 diff --git a/src/xrt/auxiliary/android/android_globals.h b/src/xrt/auxiliary/android/android_globals.h
 --- a/src/xrt/auxiliary/android/android_globals.h
@@ -831,16 +442,19 @@ diff --git a/src/xrt/auxiliary/android/android_globals.h b/src/xrt/auxiliary/and
 +void android_globals_store_androidvr_window(struct _ANativeWindow *window);
 +struct _ANativeWindow *android_globals_get_androidvr_window(void);
 
+
 diff --git a/src/xrt/auxiliary/android/android_globals.cpp b/src/xrt/auxiliary/android/android_globals.cpp
 --- a/src/xrt/auxiliary/android/android_globals.cpp
 +++ b/src/xrt/auxiliary/android/android_globals.cpp
 @@ -12,1 +12,2 @@
  #include <stddef.h>
 +#include <android/native_window.h>
-@@ -24,1 +25,2 @@
+
+@@ -24,1 +24,2 @@
  	struct _ANativeWindow *window = nullptr;
 +	struct _ANativeWindow *androidvr_window = nullptr;
-@@ -52,11 +53,26 @@
+
+@@ -52,11 +52,30 @@
  void
  android_globals_store_window(struct _ANativeWindow *window)
  {
@@ -856,7 +470,11 @@ diff --git a/src/xrt/auxiliary/android/android_globals.cpp b/src/xrt/auxiliary/a
 +void
 +android_globals_store_androidvr_window(struct _ANativeWindow *window)
 +{
-+	if (android_globals.androidvr_window != nullptr && android_globals.androidvr_window != window) {
++	if (android_globals.androidvr_window == window) {
++		if (window != nullptr) ANativeWindow_release((ANativeWindow *)window);
++		return;
++	}
++	if (android_globals.androidvr_window != nullptr) {
 +		ANativeWindow_release((ANativeWindow *)android_globals.androidvr_window);
 +	}
 +	android_globals.androidvr_window = window;
@@ -867,6 +485,7 @@ diff --git a/src/xrt/auxiliary/android/android_globals.cpp b/src/xrt/auxiliary/a
 +{
 +	return android_globals.androidvr_window;
 +}
+
 
 diff --git a/src/xrt/compositor/main/comp_window_android.c b/src/xrt/compositor/main/comp_window_android.c
 --- a/src/xrt/compositor/main/comp_window_android.c
@@ -916,3 +535,4 @@ diff --git a/src/xrt/compositor/main/comp_window_android.c b/src/xrt/compositor/
 +			}
 +		}
 +	}
+
