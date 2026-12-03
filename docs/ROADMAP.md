@@ -54,9 +54,7 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [x] Add protected Monado compositor Surface override and phone H.264 encoder handoff
 - [ ] Verify Vulkan presentation to MediaCodec Surface and correct packed-stereo output
 - [ ] Run a selected Android OpenXR application on the phone and present it on Quest
-- [ ] Map the first required OpenVR device, pose, input and compositor APIs
-- [ ] Map the first required Oculus PC API calls in a suitable Windows compatibility environment
-- [ ] Validate supported applications in each API family
+- [ ] Validate supported native Android OpenXR applications
 
 ## Later — performance and broad compatibility
 - [ ] GPU-sharing fast path and safe copy/readback fallback
