@@ -17,4 +17,4 @@ The exact upstream pin, Android build variant, patch application and remaining i
 
 The Quest companion's native OpenXR runtime remains responsible for the physical headset display and tracking. The phone-side runtime is a separate runtime for applications executing on the phone.
 
-A Windows-ABI OpenXR application inside Wine would be a separate later compatibility target; it is not the baseline OpenXR implementation. This bridge is not implemented yet.
+This project targets native Android OpenXR applications only. Windows-ABI OpenXR applications and Wine/Winlator integration are out of scope.
