@@ -2,7 +2,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android
 --- a/src/xrt/drivers/android/android_sensors.h
 +++ b/src/xrt/drivers/android/android_sensors.h
 @@ -49,3 +49,7 @@
- struct xrt_device *
+ struct android_device *
  android_device_create(void);
  
 +/* Quest pose is expressed in the phone CLOCK_MONOTONIC time domain. */
