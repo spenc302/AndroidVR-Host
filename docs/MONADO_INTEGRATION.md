@@ -42,8 +42,8 @@ The phone host remains the application compute host. Quest remains the physical 
 
 1. Quest companion samples head, eye, controller and hand data using Quest's OpenXR runtime.
 2. AndroidVR Host validates and timestamps the sample, retaining the existing USB/Wi-Fi failover behavior.
-3. A signature-protected cross-package AIDL bridge transfers validated Quest head pose, per-eye FOV/resolution/frame period and the host encoder Surface into the Monado runtime process. The host-private `IRuntimeSession` Binder service remains separate and is not advertised to third-party apps.
-4. The pinned Android sensor HMD driver consumes Quest head pose and Quest view metadata when the device is created; phone IMU orientation remains the fallback. Quest controller devices/actions and hand joints are not yet exposed as Monado XRT devices; the Quest client already samples their state, but the runtime bridge currently consumes only head pose and view configuration.
+3. A signature-protected cross-package AIDL bridge transfers validated Quest head pose, per-eye FOV/resolution/frame period, both controller poses/action states and the host encoder Surface into the Monado runtime process. The host-private `IRuntimeSession` Binder service remains separate and is not advertised to third-party apps.
+4. The pinned Android sensor HMD driver consumes Quest head pose and Quest view metadata when the device is created; phone IMU orientation remains the fallback. Quest controller samples now cross the AIDL/JNI boundary and are stored in the Android driver state, but they are not yet exposed as Monado XRT controller devices/actions. Hand joints are sampled by the Quest client but are not yet bridged into Monado.
 5. Monado's OpenXR client library runs in each native Android XR application process and connects to Monado's runtime service.
 6. Application-submitted swapchain images enter Monado's compositor. The patched Android compositor prefers the host's MediaCodec input Surface; the encoder sends its H.264 output through the existing USB/Wi-Fi media transport.
 7. Quest decodes the packed-stereo stream and presents it through its own OpenXR compositor.
@@ -74,12 +74,15 @@ The following source changes are present in the AndroidVR patch and host project
 - [ ] Apply the patch to the pinned submodule and confirm it applies cleanly.
 - [ ] Build the Monado APK and verify that the Quest-fed HMD driver initializes correctly.
 - [ ] Verify Vulkan presentation to the MediaCodec input Surface, encoder compatibility, GPU synchronization, frame pacing and recovery; no fallback compositor path is implemented yet.
-- [ ] Add Quest controller devices/actions, hand joints and haptic output interfaces.
+- [x] Forward validated left/right controller poses, triggers, squeeze, thumbsticks and buttons across AIDL/JNI into Monado's Android driver state.
+- [ ] Expose the stored Quest controller state as Monado XRT controller devices/actions.
+- [ ] Bridge hand joints into Monado's hand-tracking device interface.
+- [ ] Connect Monado haptic output to the Quest vibration route.
 - [ ] Add bounded future pose prediction at the requested OpenXR display time; current history interpolation only uses samples already received.
 
-## Compatibility scope
+## Application scope
 
-This runtime integration targets native ARM64 Android OpenXR applications installed on the phone. It does not make Windows PCVR applications native Android apps. OpenVR and Oculus PC API support remain separate later compatibility targets and require an appropriate Windows-ABI environment.
+This runtime integration targets native ARM64 Android OpenXR applications installed on the phone. Windows-ABI applications and desktop PCVR compatibility are not part of AndroidVR Host.
 
 ## Verification gate
 
