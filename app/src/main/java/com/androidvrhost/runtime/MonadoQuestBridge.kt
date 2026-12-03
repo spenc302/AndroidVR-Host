@@ -165,6 +165,45 @@ class MonadoQuestBridge(
                 head.optBoolean("valid", false),
                 head.optBoolean("valid", false)
             )
+
+            val controllers = sample.optJSONObject("controllers")
+            val handNames = arrayOf("left", "right")
+            for (handIndex in handNames.indices) {
+                val controller = controllers?.optJSONObject(handNames[handIndex]) ?: continue
+                val controllerPosition = controller.optJSONArray("position") ?: continue
+                val controllerOrientation = controller.optJSONArray("orientation") ?: continue
+                val stick = controller.optJSONArray("stick") ?: continue
+                if (controllerPosition.length() != 3 ||
+                    controllerOrientation.length() != 4 || stick.length() != 2) continue
+                val values = FloatArray(9) { index ->
+                    when (index) {
+                        0 -> controllerPosition.optDouble(0).toFloat()
+                        1 -> controllerPosition.optDouble(1).toFloat()
+                        2 -> controllerPosition.optDouble(2).toFloat()
+                        3 -> controllerOrientation.optDouble(0).toFloat()
+                        4 -> controllerOrientation.optDouble(1).toFloat()
+                        5 -> controllerOrientation.optDouble(2).toFloat()
+                        6 -> controllerOrientation.optDouble(3).toFloat()
+                        7 -> stick.optDouble(0).toFloat()
+                        else -> stick.optDouble(1).toFloat()
+                    }
+                }
+                if (!values.all { it.isFinite() }) continue
+                target.updateControllerState(
+                    handIndex,
+                    monotonicSample,
+                    values[0], values[1], values[2],
+                    values[3], values[4], values[5], values[6],
+                    controller.optBoolean("pose_valid", false),
+                    controller.optDouble("trigger", 0.0).toFloat().coerceIn(0f, 1f),
+                    controller.optDouble("squeeze", 0.0).toFloat().coerceIn(0f, 1f),
+                    values[7], values[8],
+                    controller.optBoolean("primary", false),
+                    controller.optBoolean("secondary", false),
+                    controller.optBoolean("menu", false),
+                    controller.optBoolean("stick_click", false)
+                )
+            }
         } catch (_: Exception) {
             // Tracking transport is best-effort; never block the media or Quest control path.
         }
