@@ -63,7 +63,8 @@ class RuntimeSessionService : Service() {
                 .put("clock_sync_age_ms", if (clockSyncAtMs == 0L) JSONObject.NULL else
                     (SystemClock.elapsedRealtime() - clockSyncAtMs).coerceAtLeast(0L))
                 .put("supported_apis", JSONArray())
-                .put("planned_api_targets", JSONArray().put("openxr").put("openvr").put("oculus"))
+                .put("planned_api_targets", JSONArray().put("native_android_openxr"))
+                .put("execution_scope", "native_android_only")
                 .put("implemented", JSONObject()
                     .put("application_lifecycle", true)
                     .put("latest_tracking_sample", true)
