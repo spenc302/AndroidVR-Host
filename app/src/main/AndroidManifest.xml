@@ -10,15 +10,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <queries>
         <package android:name="org.freedesktop.monado.openxr_runtime.out_of_process" />
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
-        </intent>
-    </queries>
+</queries>
     <application
         android:allowBackup="false"
         android:label="AndroidVR Host"
