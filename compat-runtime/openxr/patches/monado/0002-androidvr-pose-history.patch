@@ -1,0 +1,164 @@
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -39,6 +39,17 @@
+ static bool g_quest_position_valid = false;
+ static bool g_quest_orientation_valid = false;
+ static bool g_quest_view_config_valid = false;
++#define ANDROIDVR_POSE_HISTORY_CAPACITY 32
++struct androidvr_pose_sample {
++	int64_t timestamp_ns;
++	struct xrt_pose pose;
++	bool position_valid;
++	bool orientation_valid;
++};
++static struct androidvr_pose_sample g_quest_pose_history[ANDROIDVR_POSE_HISTORY_CAPACITY];
++static size_t g_quest_pose_history_head = 0;
++static size_t g_quest_pose_history_count = 0;
+ static uint32_t g_quest_view_widths[2] = {0, 0};
+ static uint32_t g_quest_view_heights[2] = {0, 0};
+ static float g_quest_view_fov[2][4] = {{0}};
+@@ -51,6 +62,24 @@
+ 	g_quest_pose_timestamp_ns = timestamp_ns;
+ 	g_quest_position_valid = position_valid;
+ 	g_quest_orientation_valid = orientation_valid;
++	if (timestamp_ns > 0) {
++		if (g_quest_pose_history_count > 0) {
++			size_t newest = (g_quest_pose_history_head + g_quest_pose_history_count - 1) %
++			                ANDROIDVR_POSE_HISTORY_CAPACITY;
++			if (timestamp_ns <= g_quest_pose_history[newest].timestamp_ns) {
++				pthread_mutex_unlock(&g_quest_pose_mutex);
++				return;
++			}
++		}
++		if (g_quest_pose_history_count == ANDROIDVR_POSE_HISTORY_CAPACITY) {
++			g_quest_pose_history_head =
++			    (g_quest_pose_history_head + 1) % ANDROIDVR_POSE_HISTORY_CAPACITY;
++		} else {
++			g_quest_pose_history_count++;
++		}
++		size_t slot = (g_quest_pose_history_head + g_quest_pose_history_count - 1) %
++		             ANDROIDVR_POSE_HISTORY_CAPACITY;
++		g_quest_pose_history[slot] = (struct androidvr_pose_sample){
++		    .timestamp_ns = timestamp_ns,
++		    .pose = g_quest_pose,
++		    .position_valid = position_valid,
++		    .orientation_valid = orientation_valid,
++		};
++	}
+ 	pthread_mutex_unlock(&g_quest_pose_mutex);
+ }
+@@ -369,34 +398,91 @@
+ {
+ 	struct android_device *d = android_device(xdev);
+ 	struct xrt_space_relation new_relation = XRT_SPACE_RELATION_ZERO;
+ 	const int64_t now_ns = os_monotonic_get_ns();
+-	bool quest_pose_fresh = false;
+-	bool quest_orientation_valid = false;
++	struct androidvr_pose_sample history[ANDROIDVR_POSE_HISTORY_CAPACITY];
++	size_t history_count = 0;
+ 
+ 	pthread_mutex_lock(&g_quest_pose_mutex);
+-	const int64_t age_ns = now_ns - g_quest_pose_timestamp_ns;
+-	quest_pose_fresh = g_quest_pose_timestamp_ns > 0 && age_ns >= 0 && age_ns <= 100000000LL;
+-	quest_orientation_valid = quest_pose_fresh && g_quest_orientation_valid;
+-	if (quest_orientation_valid) {
+-		new_relation.pose = g_quest_pose;
+-		new_relation.relation_flags =
+-		    (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
+-		                                   XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT);
+-		if (g_quest_position_valid) {
+-			new_relation.relation_flags =
+-			    (enum xrt_space_relation_flags)(new_relation.relation_flags |
+-			                                   XRT_SPACE_RELATION_POSITION_VALID_BIT |
+-			                                   XRT_SPACE_RELATION_POSITION_TRACKED_BIT);
+-		}
++	history_count = g_quest_pose_history_count;
++	for (size_t i = 0; i < history_count; ++i) {
++		history[i] = g_quest_pose_history[(g_quest_pose_history_head + i) %
++		                                  ANDROIDVR_POSE_HISTORY_CAPACITY];
+ 	}
+ 	pthread_mutex_unlock(&g_quest_pose_mutex);
+ 
++	const int64_t target_ns = at_timestamp_ns > 0 ? at_timestamp_ns : now_ns;
++	bool quest_pose_fresh = false;
++	bool quest_orientation_valid = false;
++	if (history_count > 0) {
++		size_t older = 0;
++		size_t newer = 0;
++		if (target_ns <= history[0].timestamp_ns) {
++			older = newer = 0;
++		} else if (target_ns >= history[history_count - 1].timestamp_ns) {
++			older = newer = history_count - 1;
++		} else {
++			for (size_t i = 1; i < history_count; ++i) {
++				if (history[i].timestamp_ns >= target_ns) {
++					older = i - 1;
++					newer = i;
++					break;
++				}
++			}
++		}
++		const struct androidvr_pose_sample *a = &history[older];
++		const struct androidvr_pose_sample *b = &history[newer];
++		const int64_t selected_age_ns = now_ns - b->timestamp_ns;
++		quest_pose_fresh = selected_age_ns >= 0 && selected_age_ns <= 100000000LL;
++		if (quest_pose_fresh && a->orientation_valid && b->orientation_valid) {
++			float t = 0.0f;
++			if (a != b && b->timestamp_ns > a->timestamp_ns) {
++				t = (float)((double)(target_ns - a->timestamp_ns) /
++				           (double)(b->timestamp_ns - a->timestamp_ns));
++				t = fminf(1.0f, fmaxf(0.0f, t));
++			}
++			struct xrt_quat qa = a->pose.orientation;
++			struct xrt_quat qb = b->pose.orientation;
++			float dot = qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w;
++			if (dot < 0.0f) {
++				qb.x = -qb.x; qb.y = -qb.y; qb.z = -qb.z; qb.w = -qb.w;
++			}
++			new_relation.pose.orientation = (struct xrt_quat){
++			    qa.x + (qb.x - qa.x) * t,
++			    qa.y + (qb.y - qa.y) * t,
++			    qa.z + (qb.z - qa.z) * t,
++			    qa.w + (qb.w - qa.w) * t,
++			};
++			float q_length = sqrtf(
++			    new_relation.pose.orientation.x * new_relation.pose.orientation.x +
++			    new_relation.pose.orientation.y * new_relation.pose.orientation.y +
++			    new_relation.pose.orientation.z * new_relation.pose.orientation.z +
++			    new_relation.pose.orientation.w * new_relation.pose.orientation.w);
++			if (q_length > 0.0001f) {
++				new_relation.pose.orientation.x /= q_length;
++				new_relation.pose.orientation.y /= q_length;
++				new_relation.pose.orientation.z /= q_length;
++				new_relation.pose.orientation.w /= q_length;
++				quest_orientation_valid = true;
++			}
++			if (a->position_valid && b->position_valid) {
++				new_relation.pose.position = (struct xrt_vec3){
++				    a->pose.position.x + (b->pose.position.x - a->pose.position.x) * t,
++				    a->pose.position.y + (b->pose.position.y - a->pose.position.y) * t,
++				    a->pose.position.z + (b->pose.position.z - a->pose.position.z) * t,
++				};
++				new_relation.relation_flags = (enum xrt_space_relation_flags)(
++				    XRT_SPACE_RELATION_POSITION_VALID_BIT | XRT_SPACE_RELATION_POSITION_TRACKED_BIT);
++			}
++			if (quest_orientation_valid) {
++				new_relation.relation_flags = (enum xrt_space_relation_flags)(
++				    new_relation.relation_flags | XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
++				    XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT);
++			}
++		}
++	}
++
+ 	/* Use phone IMU orientation only as an explicit 3DoF fallback. */
+ 	if (!quest_orientation_valid) {
+ 		os_mutex_lock(&d->lock);
+@@ -407,8 +493,8 @@
+ 	}
+ 
+ 	(void)name;
+-	(void)at_timestamp_ns;
+ 	*out_relation = new_relation;
+ 	return XRT_SUCCESS;
+ }
