@@ -27,16 +27,20 @@ class MonadoQuestBridge(
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             remote = IAndroidVRQuestBridge.Stub.asInterface(service)
+            lastViewConfigSignature = null
             onStatus("Monado runtime Quest tracking bridge connected.")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             remote = null
+            lastViewConfigSignature = null
             onStatus("Monado runtime Quest tracking bridge disconnected.")
         }
 
         override fun onBindingDied(name: ComponentName?) {
             remote = null
+            lastViewConfigSignature = null
+            bound = false
             onStatus("Monado runtime bridge binding died; reconnect after restarting the runtime.")
         }
 
