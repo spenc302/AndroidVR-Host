@@ -282,9 +282,9 @@ class MainActivity : Activity() {
         })
         page.addView(text(
             "Execution: Android-native apps launch directly from the phone app library; no Winlator required for native apps\n" +
-                "Runtime service: validated tracking, per-eye view data, controller actions, recentering and haptics; not a full OpenXR runtime yet\n" +
+                "OpenXR runtime: Monado Android runtime base with Quest head pose, eye FOV/resolution and compositor-to-H.264 output bridge; build verification pending\n" +
                 "Quest headset client: native OpenXR stereo presentation and tracking source implemented; device verification pending\n" +
-                "Media: synthetic stereo chart plus user-consented mono phone-screen mirroring over Wi-Fi or USB\n" +
+                "Media: stereo test chart, consent-based mono screen mirror and Monado compositor output over USB/Wi-Fi\n" +
                 "OpenVR and Oculus PC API bridges remain later compatibility targets; Windows apps are optional and separate",
             14f
         ).apply { setTextColor(0xFFB8C4D3.toInt()) })
