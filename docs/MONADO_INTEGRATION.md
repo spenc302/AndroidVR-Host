@@ -53,7 +53,7 @@ The phone host remains the application compute host. Quest remains the physical 
 These are deliberately not marked complete yet:
 
 - [x] Add a first AndroidVR Quest head-pose injection patch to Monado's Android sensor HMD driver.
-- Add full AndroidVR XRT view, controller, action and haptic interfaces; the current patch covers head pose only.
+- Add Quest controller devices/actions, hand joints and haptic output interfaces to Monado's XRT driver layer.
 - [x] Link the patched Android sensor driver into Monado's Android service library.
 - [ ] Extend Monado's driver to consume Quest per-eye view configuration, controller poses/actions and hand joints.
 - [x] Add a signature-protected AIDL service in the Monado runtime APK and a matching AndroidVR Host client for validated/recentered Quest head poses.
