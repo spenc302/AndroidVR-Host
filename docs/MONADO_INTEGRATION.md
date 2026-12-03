@@ -42,30 +42,39 @@ The phone host remains the application compute host. Quest remains the physical 
 
 1. Quest companion samples head, eye, controller and hand data using Quest's OpenXR runtime.
 2. AndroidVR Host validates and timestamps the sample, retaining the existing USB/Wi-Fi failover behavior.
-3. A protected cross-package bridge transfers typed tracking/action data into the Monado runtime process. The current host-private `IRuntimeSession` Binder service is not that bridge and must not be advertised to third-party apps.
-4. A custom Monado XRT device driver exposes the Quest-fed HMD and controller devices to Monado's OpenXR state tracker.
+3. A signature-protected cross-package AIDL bridge transfers validated Quest head pose, per-eye FOV/resolution/frame period and the host encoder Surface into the Monado runtime process. The host-private `IRuntimeSession` Binder service remains separate and is not advertised to third-party apps.
+4. The pinned Android sensor HMD driver consumes Quest head pose and Quest view metadata when the device is created; phone IMU orientation remains the fallback. Quest controller devices/actions and hand joints are not implemented yet.
 5. Monado's OpenXR client library runs in each native Android XR application process and connects to Monado's runtime service.
-6. Application-submitted swapchain images enter Monado's compositor. The AndroidVR output bridge then transfers left/right images to the phone's MediaCodec encoder and the existing USB/Wi-Fi media transport.
-7. Quest decodes the stream and presents it through its own OpenXR compositor.
+6. Application-submitted swapchain images enter Monado's compositor. The patched Android compositor prefers the host's MediaCodec input Surface; the encoder sends its H.264 output through the existing USB/Wi-Fi media transport.
+7. Quest decodes the packed-stereo stream and presents it through its own OpenXR compositor.
 
+## Compositor output-surface bridge
+
+The host's **Start Monado OpenXR output** action creates a `MediaCodec` H.264 encoder input `Surface`, then passes that `Surface` through the signature-protected Monado AIDL bridge. The runtime converts it to an `ANativeWindow`; the patched Android compositor prefers this AndroidVR window over the phone display or the ordinary client surface. The encoder output then follows the existing USB-preferred/Wi-Fi-standby media route.
+
+This uses Monado's Vulkan Android window path rather than reading application swapchain images back to the CPU. Vulkan's Android surface extension accepts an `ANativeWindow` for buffer-queue consumers such as video encoders, and a successful `vkCreateAndroidSurfaceKHR` retains its own native-window reference until the Vulkan surface is destroyed. The same native window must not be used simultaneously by an EGL surface. <https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_android_surface.html> <https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateAndroidSurfaceKHR.html>
+
+**Required order:** connect Quest tracking and wait for eye configuration; start Monado OpenXR output; then launch the OpenXR app. Close the OpenXR app before stopping the host video source so Monado destroys its Vulkan surface before the host releases the encoder window.
+
+This is source integration only. Vulkan presentation to the phone's actual MediaCodec input surface, encoder size support, synchronization and frame cadence still require a future build and device verification. The host tries the Quest-recommended packed size first, then 2560×1440 and 1920×1080 encoder fallbacks.
 ## Required source integration tasks
 
-These are deliberately not marked complete yet:
+The following source changes are present in the AndroidVR patch and host project. They have not been applied to a local Monado checkout or built:
 
-- [x] Add a first AndroidVR Quest head-pose injection patch to Monado's Android sensor HMD driver.
-- Add Quest controller devices/actions, hand joints and haptic output interfaces to Monado's XRT driver layer.
+- [x] Add Quest head-pose injection to Monado's Android sensor HMD driver, with a phone-IMU 3DoF fallback.
+- [x] Pass Quest per-eye FOV, recommended resolution and display period into the Monado HMD driver at device creation.
 - [x] Link the patched Android sensor driver into Monado's Android service library.
-- [ ] Extend Monado's driver to consume Quest per-eye view configuration, controller poses/actions and hand joints.
-- [x] Add a signature-protected AIDL service in the Monado runtime APK and a matching AndroidVR Host client for validated/recentered Quest head poses.
-- [ ] Extend bridge validation and payloads to eye views, controllers, hand joints and haptics.
-- [x] Convert host elapsed-realtime sample timestamps into Monado's monotonic clock domain for head-pose injection.
+- [x] Add a signature-protected AIDL bridge service in the Monado runtime APK and matching AndroidVR Host client.
+- [x] Convert host elapsed-realtime timestamps into Monado's monotonic clock domain.
+- [x] Hand the host MediaCodec input Surface to Monado and prefer it when creating the Android compositor target.
+- [x] Add the phone H.264 output pipeline and route its encoded frames through USB-preferred/Wi-Fi-standby transport.
+- [x] Keep the upstream Khronos Android runtime service metadata and native library discovery; no placeholder runtime provider is added.
+- [x] Keep all Monado modifications in a reviewable patch file with a preparation script.
+- [ ] Apply the patch to the pinned submodule and confirm it applies cleanly.
+- [ ] Build the Monado APK and verify that the Quest-fed HMD driver initializes correctly.
+- [ ] Verify Vulkan presentation to the MediaCodec input Surface, encoder compatibility, GPU synchronization, frame pacing and recovery; no fallback compositor path is implemented yet.
+- [ ] Add Quest controller devices/actions, hand joints and haptic output interfaces.
 - [ ] Add pose history/interpolation and predicted samples at the requested OpenXR display time.
-- Route Monado haptic output actions back to the Quest companion.
-- [x] Add a protected Surface handoff from AndroidVR Host to Monado and prefer that Surface when Monado creates its Android compositor target.
-- [x] Add a host H.264 encoder pipeline that exposes its input Surface to Monado and routes encoded frames through the existing USB/Wi-Fi transport.
-- [ ] Verify Vulkan presentation to a MediaCodec input Surface, image ownership, GPU synchronization, format compatibility and failure recovery; no fallback compositor path is implemented yet.
-- Register the runtime APK through the upstream Khronos Android runtime-broker service metadata. Do not ship placeholder metadata or a library name until the native library is present in the APK.
-- Keep upstream source changes in a reviewable AndroidVR patch series or maintained fork; do not edit a checked-out submodule invisibly.
 
 ## Compatibility scope
 
