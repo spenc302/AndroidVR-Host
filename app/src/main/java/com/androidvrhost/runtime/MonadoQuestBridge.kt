@@ -47,6 +47,7 @@ class MonadoQuestBridge(
             remote = null
             lastViewConfigSignature = null
             questViewConfigAvailable = false
+            if (bound) runCatching { appContext.unbindService(this) }
             bound = false
             onStatus("Monado runtime bridge binding died; reconnect after restarting the runtime.")
         }
@@ -55,6 +56,8 @@ class MonadoQuestBridge(
             remote = null
             lastViewConfigSignature = null
             questViewConfigAvailable = false
+            if (bound) runCatching { appContext.unbindService(this) }
+            bound = false
             onStatus("Monado runtime did not expose the AndroidVR Quest bridge.")
         }
     }
