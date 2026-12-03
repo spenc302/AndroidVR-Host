@@ -4,17 +4,23 @@
 
 AndroidVR Host is a native Android gaming dashboard plus a phone-side Windows game execution and PCVR stack. It is not a Windows desktop environment. The user interacts with an Android console-style interface; Wine/Winlator and translation components run underneath it.
 
-## Execution environment
+## Windows execution backend
 
-The phone is ARM64 Android hardware. The planned execution stack is:
+The intended base is the user's maintained Winlator fork: [spenc302/winlator](https://github.com/spenc302/winlator). It already contains the Android Wine/Box64 runtime and component/rootfs management. AndroidVR should reuse that engine rather than reimplement Wine, Box64, rootfs extraction, graphics drivers and container setup.
 
-- Wine/Winlator for Windows API compatibility and game process/container management.
-- ARM64 translation components (Box64 is a candidate for x86-64 workloads) where the game binary requires them.
-- Per-game runtime profiles for graphics, audio, input, storage, environment variables and compatibility overrides.
+**Integration requirement:** Winlator is currently a separate Android application with its own UI and lifecycle. Merely launching that app would expose the desktop/container interface and would not satisfy AndroidVR's product design. The required integration work is to extract or expose its runtime/container/shortcut execution path through a small headless Android service/API, then call that API from AndroidVR's native gaming dashboard. Do not embed a second desktop shell in AndroidVR.
 
-No Windows game compatibility is implied until a title is individually tested. Some titles may fail because of CPU translation, graphics APIs, DRM, anti-cheat, launchers or memory/performance limits.
+The runtime adapter must report:
+- installed Wine/rootfs version and architecture;
+- selected Box64 version and preset;
+- selected graphics translation stack;
+- container readiness and storage mapping;
+- game process start/exit state and exit code;
+- per-game environment variables and command-line arguments.
 
-## Library integration
+The RedMagic 8S Pro+ is ARM64. Box64 is the x86-64 translation candidate; it does not guarantee that every game, launcher, anti-cheat or DRM system will run. 32-bit x86 support and dependencies must be evaluated separately.
+
+## Game libraries
 
 The Android dashboard will provide a common game-library model with adapters for Steam and other supported sources.
 
@@ -22,9 +28,8 @@ The Android dashboard will provide a common game-library model with adapters for
 - The phone downloads/installs or locates game files locally where permitted.
 - Launch requests are handed to the Windows execution manager with a per-title profile.
 - The design must not depend on a remote Windows PC or Steam Link streaming.
-- Steam client/library support and SteamVR support are separate compatibility targets. A game appearing in a library does not mean its launcher, DRM or runtime will work under Wine.
-
-Credentials must be stored using Android secure storage and must never be written to logs or plain-text game metadata.
+- Steam library metadata discovery, Steam client execution, DRM and SteamVR are distinct compatibility tasks.
+- Do not scrape credentials or store passwords in plain-text metadata. Use Android secure storage and official authorization flows where available.
 
 ## Windows VR ABI boundary
 
@@ -32,11 +37,15 @@ Windows games may expect Windows OpenXR or OpenVR interfaces. The native Android
 
 1. A Windows-facing OpenXR loader/runtime implementation inside the Wine/Winlator environment.
 2. An OpenVR compatibility path for games that require it.
-3. A versioned IPC bridge from those Windows ABI components to AndroidVR's native Android XR session.
+3. A versioned IPC client in the Windows guest that connects to the Android host's loopback-only bridge.
 4. Mapping for HMD pose, per-eye views, controller actions, hand tracking, haptics, frame timing and session lifecycle.
 5. A graphics interop path from the Windows game's translated rendering output into the native phone compositor and encoder.
 
-OpenVR and Oculus-related compatibility components are in scope only where required to support Windows VR games. They must be implemented as guest-process ABI components, not as a separate PC host.
+### Android-side IPC status
+
+The Android app now contains `WindowsVrBridgeServer`, a loopback-only TCP endpoint on `127.0.0.1:47900`. It authenticates a guest hello with a random per-process token and supports tracking, action-state and haptic messages. It never binds to Wi-Fi or a LAN interface.
+
+This is only the Android IPC host. The token still needs to be injected securely into the Winlator guest launch environment, and the Windows OpenXR/OpenVR loader/client DLLs still need to be written and packaged. The bridge is not yet a usable Windows OpenXR runtime.
 
 ## Repository organization
 
@@ -48,6 +57,6 @@ OpenVR and Oculus-related compatibility components are in scope only where requi
 
 ## Current implementation status
 
-The repository currently has transport, Quest client, MediaCodec and native Monado integration foundations. It does **not** yet contain the Wine/Winlator runtime manager, ARM64 translation integration, Steam/other library adapters, Windows ABI runtime bridge or Windows-game graphics handoff. Those are the next major implementation stages.
+The repository has transport, Quest client, MediaCodec and native Monado integration foundations. It now has the Android-side authenticated loopback IPC host for Windows XR guest processes. It does **not** yet contain the headless Winlator engine API, ARM64 runtime adapter, Steam/other library adapters, Windows ABI runtime DLLs or Windows-game graphics handoff.
 
 Do not treat the native Android OpenXR runtime, Android app launcher, or diagnostic stereo stream as evidence that Windows PCVR games already run.
