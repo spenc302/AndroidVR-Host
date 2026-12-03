@@ -265,3 +265,12 @@ new file mode 100644
 +            float orientationX, float orientationY, float orientationZ, float orientationW,
 +            boolean positionValid, boolean orientationValid);
 +}
+
+diff --git a/src/xrt/targets/openxr_android/build.gradle b/src/xrt/targets/openxr_android/build.gradle
+--- a/src/xrt/targets/openxr_android/build.gradle
++++ b/src/xrt/targets/openxr_android/build.gradle
+@@ -240,3 +240,4 @@
+     buildFeatures {
+         buildConfig true
++        aidl true
+     }
