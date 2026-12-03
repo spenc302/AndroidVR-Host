@@ -1,7 +1,7 @@
 diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
 --- a/src/xrt/drivers/android/android_sensors.h
 +++ b/src/xrt/drivers/android/android_sensors.h
-@@ -56,3 +56,12 @@
+@@ -56,3 +56,8 @@
  void android_sensors_update_quest_view_config(uint32_t view_count, const float *fov_angles,
                                                const int32_t *widths, const int32_t *heights,
                                                int64_t display_period_ns);
@@ -14,7 +14,7 @@ diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android
 diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
 --- a/src/xrt/drivers/android/android_sensors.c
 +++ b/src/xrt/drivers/android/android_sensors.c
-@@ -52,7 +52,33 @@
+@@ -52,3 +52,33 @@
  static uint32_t g_quest_view_heights[2] = {0, 0};
  static float g_quest_view_fov[2][4] = {{0}};
  static int64_t g_quest_display_period_ns = 0;
