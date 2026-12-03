@@ -52,6 +52,7 @@ import com.androidvrhost.runtime.IScreenCaptureControl
 import com.androidvrhost.runtime.ScreenCaptureService
 import com.androidvrhost.runtime.IRuntimeSession
 import com.androidvrhost.runtime.RuntimeSessionService
+import com.androidvrhost.runtime.MonadoQuestBridge
 import com.androidvrhost.apps.InstalledAndroidApp
 import com.androidvrhost.apps.InstalledAppCatalog
 import java.net.Inet4Address
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
     private lateinit var transportSpinner: Spinner
     private var session = SessionState()
     private var runtimeSession: IRuntimeSession? = null
+    private var monadoQuestBridge: MonadoQuestBridge? = null
     @Volatile private var latestClockOffsetNs: Long? = null
     @Volatile private var latestClockRoundTripNs: Long? = null
     private var runtimeServiceBound = false
@@ -176,6 +178,12 @@ class MainActivity : Activity() {
         }
         usbReceiverRegistered = true
         bindRuntimeSessionService()
+        monadoQuestBridge = MonadoQuestBridge(this) { message ->
+            runOnUiThread {
+                lastMessage = message
+                refresh()
+            }
+        }.also { it.bind() }
         render()
     }
 
@@ -673,7 +681,15 @@ class MainActivity : Activity() {
     }
 
     private fun publishTrackingSample(sample: String) {
-        runCatching { runtimeSession?.updateTrackingSample(sample) }
+        runCatching {
+            runtimeSession?.updateTrackingSample(sample)
+            val recentered = runtimeSession?.getLatestTrackingJson().orEmpty()
+            if (recentered.isNotBlank()) {
+                monadoQuestBridge?.publishTrackingSample(recentered)
+            } else {
+                monadoQuestBridge?.publishTrackingSample(sample)
+            }
+        }
     }
 
     private fun refreshAppLibrary() {
@@ -975,6 +991,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        monadoQuestBridge?.close()
+        monadoQuestBridge = null
         stopStereoTestStream()
         stopUsbTunnel()
         wifiServer?.stop()
