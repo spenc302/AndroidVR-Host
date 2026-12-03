@@ -47,9 +47,9 @@ Checkboxes distinguish source implementation from physical verification. Checked
 
 ## v0.5 — Real application API adapters
 - [ ] Integrate a real Android OpenXR runtime library and Android runtime broker discovery
-- [ ] Expose Quest-derived 6DoF poses through the actual OpenXR API
+- [ ] Add Quest-fed 6DoF HMD and controller devices to Monado's XRT driver/prober layer\n- [ ] Expose Quest-derived 6DoF poses through the actual OpenXR API
 - [ ] Implement OpenXR spaces, actions, timing, swapchains and frame submission
-- [ ] Receive real application eye swapchain images and route them to Android MediaCodec
+- [ ] Add Monado compositor output bridge for real left/right swapchain images and route them to Android MediaCodec
 - [ ] Run a selected Android OpenXR application on the phone and present it on Quest
 - [ ] Map the first required OpenVR device, pose, input and compositor APIs
 - [ ] Map the first required Oculus PC API calls in a suitable Windows compatibility environment
