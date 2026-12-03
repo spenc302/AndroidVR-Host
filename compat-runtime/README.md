@@ -1,6 +1,6 @@
 # Native phone-side OpenXR runtime
 
-This directory contains the AndroidVR integration for a native Android OpenXR runtime. Windows-ABI compatibility layers, Wine/Winlator shims, OpenVR PC adapters and Oculus PC API adapters are intentionally out of scope.
+This directory contains only the AndroidVR integration for the native Android OpenXR runtime.
 
 ## Runtime
 
