@@ -12,15 +12,18 @@ The host can request Android MediaProjection consent and then capture the phone 
 
 The user must approve the system screen-sharing prompt each time a new capture session is started. The user can stop it from AndroidVR Host or Android's screen-sharing controls.
 
-## Intended application source
+## Intended Windows game source
 
-A supported VR application executes on the phone. An OpenXR/OpenVR/Oculus API adapter in the phone's application environment will submit or expose the two eye images to the shared AndroidVR session service. The phone then captures the eye images and uses Android-native MediaCodec to encode them.
+A supported Windows VR game executes locally on the phone under Wine/Winlator and the required ARM64 translation layer. Its Windows-facing OpenXR or OpenVR compatibility component communicates with the native AndroidVR XR session. The translated game graphics must be handed to the native compositor/encoder with explicit synchronization and eye metadata.
 
-This real-application path is **not implemented yet**. In particular, the repository does not yet contain:
-- integration with the phone-side Winlator/Wine/Box64 environment;
-- the Wine-loadable OpenXR runtime bridge;
-- OpenVR or Oculus PC API compatibility implementations;
-- real-application stereo swapchain capture or GPU sharing into the Android encoder.
+The Windows-facing runtime bridge is **not implemented yet**. In particular, the repository does not yet contain:
+- the managed Wine/Winlator execution environment or ARM64 translation integration;
+- Steam and other game-library connectors and launch adapters;
+- the Windows-ABI OpenXR runtime bridge and required OpenVR compatibility path;
+- the IPC bridge from Windows guest processes to the native Android XR session;
+- real Windows-game stereo swapchain capture or graphics sharing into the Android encoder.
+
+Monado is the native Android runtime/compositor foundation; it is not itself a Windows DLL/runtime that can be loaded directly into a Wine game process.
 
 ## Quest decoder and OpenXR presentation
 
@@ -57,10 +60,10 @@ One H.264 frame contains both eyes side-by-side: total encoded width is twice th
 
 ## Remaining engineering work
 
-- Integrate application launch/lifecycle with the phone-side compatibility environment.
+- Integrate Windows game launch/lifecycle with the phone-side Wine/Winlator compatibility environment and game-library adapters.
 - Extend the Binder/AIDL session service with view configuration, action state, recenter and predicted frame timing; the haptic return path is now implemented.
-- Implement the OpenXR runtime adapter, followed by OpenVR and Oculus PC API adapters.
-- Implement a native phone-side OpenXR runtime and true per-eye image submission; MediaProjection only supplies mono 2D screen content.
+- Implement the Windows-ABI OpenXR bridge and OpenVR compatibility where required, then connect them to the native Android Monado session through IPC.
+- Complete the native phone-side Monado runtime integration and true per-eye Windows-game image submission; MediaProjection only supplies mono 2D screen content.
 - Transfer real application eye images into the phone capture/encode path with explicit synchronization and bounded buffering.
 - Add clock synchronization, timestamp conversion, keyframe requests and bounded stale-frame dropping.
 - Measure frame pacing, dropped frames, decode delay and motion-to-photon latency.
