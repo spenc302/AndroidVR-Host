@@ -9,7 +9,7 @@ Run supported VR applications on the Android phone and present them on Quest 2. 
 ```text
 Android-native or supported phone-side application
   v
-Real application API adapter (OpenXR first; others later)
+Native Android OpenXR runtime
   v
 AndroidVR session service on phone <---- Quest tracking/actions/haptics
   v
