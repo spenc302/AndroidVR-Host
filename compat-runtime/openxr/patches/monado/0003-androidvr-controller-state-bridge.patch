@@ -1,0 +1,141 @@
+diff --git a/src/xrt/drivers/android/android_sensors.h b/src/xrt/drivers/android/android_sensors.h
+--- a/src/xrt/drivers/android/android_sensors.h
++++ b/src/xrt/drivers/android/android_sensors.h
+@@ -56,3 +56,8 @@
+ void android_sensors_update_quest_view_config(uint32_t view_count, const float *fov_angles,
+                                               const int32_t *widths, const int32_t *heights,
+                                               int64_t display_period_ns);
++void android_sensors_update_quest_controller(uint32_t hand_index, int64_t timestamp_ns,
++                                             const struct xrt_pose *pose, bool pose_valid,
++                                             float trigger, float squeeze, float stick_x,
++                                             float stick_y, bool primary, bool secondary,
++                                             bool menu, bool stick_click);
+
+diff --git a/src/xrt/drivers/android/android_sensors.c b/src/xrt/drivers/android/android_sensors.c
+--- a/src/xrt/drivers/android/android_sensors.c
++++ b/src/xrt/drivers/android/android_sensors.c
+@@ -52,6 +52,17 @@
+ static uint32_t g_quest_view_heights[2] = {0, 0};
+ static float g_quest_view_fov[2][4] = {{0}};
+ static int64_t g_quest_display_period_ns = 0;
++struct androidvr_controller_state {
++	int64_t timestamp_ns;
++	struct xrt_pose pose;
++	float trigger, squeeze, stick_x, stick_y;
++	bool pose_valid, primary, secondary, menu, stick_click;
++};
++static struct androidvr_controller_state g_quest_controllers[2];
++
++void
++android_sensors_update_quest_controller(uint32_t hand_index, int64_t timestamp_ns,
++                                        const struct xrt_pose *pose, bool pose_valid,
++                                        float trigger, float squeeze, float stick_x,
++                                        float stick_y, bool primary, bool secondary,
++                                        bool menu, bool stick_click)
++{
++	if (hand_index > 1 || timestamp_ns <= 0 || pose == NULL ||
++	    !isfinite(trigger) || !isfinite(squeeze) || !isfinite(stick_x) || !isfinite(stick_y)) return;
++	if (trigger < 0.0f || trigger > 1.0f || squeeze < 0.0f || squeeze > 1.0f ||
++	    stick_x < -1.0f || stick_x > 1.0f || stick_y < -1.0f || stick_y > 1.0f) return;
++	pthread_mutex_lock(&g_quest_pose_mutex);
++	if (timestamp_ns > g_quest_controllers[hand_index].timestamp_ns) {
++		g_quest_controllers[hand_index] = (struct androidvr_controller_state){
++		    .timestamp_ns = timestamp_ns, .pose = *pose, .trigger = trigger,
++		    .squeeze = squeeze, .stick_x = stick_x, .stick_y = stick_y,
++		    .pose_valid = pose_valid, .primary = primary, .secondary = secondary,
++		    .menu = menu, .stick_click = stick_click,
++		};
++	}
++	pthread_mutex_unlock(&g_quest_pose_mutex);
++}
+
+diff --git a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
+--- a/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
++++ b/src/xrt/targets/openxr_android/src/main/aidl/org/freedesktop/monado/androidvr/IAndroidVRQuestBridge.aidl
+@@ -26,5 +26,27 @@
+         in int[] heights,
+         long displayPeriodNs
+     );
+ 
++    oneway void updateControllerState(
++        int handIndex, long hostMonotonicTimeNs,
++        float positionX, float positionY, float positionZ,
++        float orientationX, float orientationY, float orientationZ, float orientationW,
++        boolean poseValid, float trigger, float squeeze, float stickX, float stickY,
++        boolean primary, boolean secondary, boolean menu, boolean stickClick
++    );
++
+     void setOutputSurface(in Surface surface);
+     void clearOutputSurface();
+ }
+
+diff --git a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
+--- a/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
++++ b/src/xrt/targets/openxr_android/src/main/java/org/freedesktop/monado/androidvr/AndroidVRQuestBridgeService.java
+@@ -38,6 +38,22 @@
+             nativeUpdateViewConfiguration(viewCount, fovAngles, widths, heights, displayPeriodNs);
+         }
+ 
++        @Override
++        public void updateControllerState(int handIndex, long hostMonotonicTimeNs,
++                float positionX, float positionY, float positionZ,
++                float orientationX, float orientationY, float orientationZ, float orientationW,
++                boolean poseValid, float trigger, float squeeze, float stickX, float stickY,
++                boolean primary, boolean secondary, boolean menu, boolean stickClick) {
++            nativeUpdateControllerState(handIndex, hostMonotonicTimeNs,
++                    positionX, positionY, positionZ,
++                    orientationX, orientationY, orientationZ, orientationW,
++                    poseValid, trigger, squeeze, stickX, stickY,
++                    primary, secondary, menu, stickClick);
++        }
++
+         @Override
+         public void setOutputSurface(Surface surface) {
+             nativeSetOutputSurface(surface);
+@@ -54,6 +70,15 @@
+     private static native void nativeUpdateViewConfiguration(int viewCount, float[] fovAngles,
+             int[] widths, int[] heights, long displayPeriodNs);
+ 
++    private static native void nativeUpdateControllerState(int handIndex, long hostMonotonicTimeNs,
++            float positionX, float positionY, float positionZ,
++            float orientationX, float orientationY, float orientationZ, float orientationW,
++            boolean poseValid, float trigger, float squeeze, float stickX, float stickY,
++            boolean primary, boolean secondary, boolean menu, boolean stickClick);
++
+     private static native void nativeSetOutputSurface(Surface surface);
+ }
+
+diff --git a/src/xrt/targets/service-lib/service_target.cpp b/src/xrt/targets/service-lib/service_target.cpp
+--- a/src/xrt/targets/service-lib/service_target.cpp
++++ b/src/xrt/targets/service-lib/service_target.cpp
+@@ -276,6 +276,32 @@
+ 	env->ReleaseIntArrayElements(heights, h, JNI_ABORT);
+ }
+ 
++extern "C" JNIEXPORT void JNICALL
++Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeUpdateControllerState(
++	JNIEnv *env, jclass clazz, jint hand_index, jlong timestamp_ns,
++	jfloat px, jfloat py, jfloat pz, jfloat qx, jfloat qy, jfloat qz, jfloat qw,
++	jboolean pose_valid, jfloat trigger, jfloat squeeze, jfloat stick_x, jfloat stick_y,
++	jboolean primary, jboolean secondary, jboolean menu, jboolean stick_click)
++{
++	(void)env;
++	(void)clazz;
++	if (hand_index < 0 || hand_index > 1) return;
++	const struct xrt_pose pose = {
++	    .position = {px, py, pz},
++	    .orientation = {qx, qy, qz, qw},
++	};
++	android_sensors_update_quest_controller((uint32_t)hand_index, timestamp_ns, &pose,
++	    pose_valid == JNI_TRUE, trigger, squeeze, stick_x, stick_y,
++	    primary == JNI_TRUE, secondary == JNI_TRUE, menu == JNI_TRUE, stick_click == JNI_TRUE);
++}
++
+ extern "C" JNIEXPORT void JNICALL
+ Java_org_freedesktop_monado_androidvr_AndroidVRQuestBridgeService_nativeSetOutputSurface(
+ 	JNIEnv *env, jclass clazz, jobject surface)
+ {
+ 	(void)clazz;
+ 	ANativeWindow *window = surface == nullptr ? nullptr : ANativeWindow_fromSurface(env, surface);
+ 	android_globals_store_androidvr_window((struct _ANativeWindow *)window);
+ }
