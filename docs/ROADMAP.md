@@ -49,7 +49,8 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [ ] Integrate a real Android OpenXR runtime library and Android runtime broker discovery
 - [x] Add initial Quest-fed 6DoF HMD head-pose injection into Monado's Android HMD driver
 - [x] Add Quest per-eye FOV/resolution/frame-period configuration to Monado's Android HMD driver patch
-- [ ] Add Quest controller devices/actions to Monado's XRT driver layer
+- [x] Forward Quest controller pose and action samples into Monado's Android driver state
+- [ ] Expose Quest controller devices/actions through Monado's XRT driver layer
 - [ ] Expose Quest-derived 6DoF poses through the actual OpenXR API
 - [ ] Implement OpenXR spaces, actions, timing, swapchains and frame submission
 - [x] Add protected Monado compositor Surface override and phone H.264 encoder handoff
