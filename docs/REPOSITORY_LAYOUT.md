@@ -2,19 +2,15 @@
 
 ```text
 AndroidVR-Host/
-├── app/                  # Android host dashboard and lifecycle
-├── core/                 # Shared session models (future module)
-├── transport/            # Wi-Fi and USB transports
-├── runtime/
-│   ├── openxr/           # OpenXR bridge
-│   ├── openvr/           # OpenVR adapter
-│   └── oculus/           # Oculus adapter
-├── graphics/             # Vulkan, encoding and frame pipeline
-├── execution/            # Native ARM64, Wine and Box64
-├── quest-client/         # Quest-side companion application
-├── protocols/            # Wire protocol definitions
-├── docs/                 # Architecture and roadmap
-└── tests/                # Protocol and runtime tests
+├── app/                  # Android phone host dashboard, runtime session and services
+├── compat-runtime/
+│   ├── common/           # Shared Quest tracking, input, timing and haptic contract
+│   └── openxr/           # Native Android OpenXR / Monado integration
+├── quest-client/         # Native Quest companion application
+├── protocols/            # Versioned control, media and tracking protocols
+├── third_party/monado/   # Pinned upstream Monado runtime source
+├── tools/                # Phone-side Monado preparation/build scripts
+└── docs/                 # Architecture, integration and roadmap
 ```
 
-v0.1 keeps the Android app in one Gradle module to simplify the first APK. Split modules after interfaces stabilize.
+The phone is the compute host. The Quest is the headset, tracking and input endpoint. The project targets native Android applications through OpenXR; it does not include a desktop PC host or Windows-ABI compatibility environment.
