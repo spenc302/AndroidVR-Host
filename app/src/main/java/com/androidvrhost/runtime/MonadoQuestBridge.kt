@@ -94,11 +94,13 @@ class MonadoQuestBridge(
                 val heights = IntArray(2)
                 var validViews = true
                 for (index in 0 until 2) {
-                    val view = views.optJSONObject(index) ?: run {
+                    val view = views.optJSONObject(index)
+                    if (view == null) {
                         validViews = false
                         break
                     }
-                    val fov = view.optJSONObject("fov") ?: run {
+                    val fov = view.optJSONObject("fov")
+                    if (fov == null) {
                         validViews = false
                         break
                     }
@@ -106,7 +108,8 @@ class MonadoQuestBridge(
                     fovAngles[index * 4 + 1] = fov.optDouble("right", Double.NaN).toFloat()
                     fovAngles[index * 4 + 2] = fov.optDouble("up", Double.NaN).toFloat()
                     fovAngles[index * 4 + 3] = fov.optDouble("down", Double.NaN).toFloat()
-                    val resolution = view.optJSONObject("resolution") ?: run {
+                    val resolution = view.optJSONObject("resolution")
+                    if (resolution == null) {
                         validViews = false
                         break
                     }
