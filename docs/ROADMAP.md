@@ -51,7 +51,8 @@ Checkboxes distinguish source implementation from physical verification. Checked
 - [x] Add Quest per-eye FOV/resolution/frame-period configuration to Monado's Android HMD driver patch
 - [ ] Add Quest controller devices/actions to Monado's XRT driver layer\n- [ ] Expose Quest-derived 6DoF poses through the actual OpenXR API
 - [ ] Implement OpenXR spaces, actions, timing, swapchains and frame submission
-- [ ] Add Monado compositor output bridge for real left/right swapchain images and route them to Android MediaCodec
+- [x] Add protected Monado compositor Surface override and phone H.264 encoder handoff
+- [ ] Verify Vulkan presentation to MediaCodec Surface and correct packed-stereo output
 - [ ] Run a selected Android OpenXR application on the phone and present it on Quest
 - [ ] Map the first required OpenVR device, pose, input and compositor APIs
 - [ ] Map the first required Oculus PC API calls in a suitable Windows compatibility environment
